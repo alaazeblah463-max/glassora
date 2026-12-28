@@ -1,4 +1,4 @@
-name: Build Glassora 30k Icons (Organized)
+name: Build Glassora (100 system + 100 games)
 
 on:
   push:
@@ -18,31 +18,25 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Download logos-apps library
-        run: |
-          git clone --depth 1 https://github.com/ln-dev7/logos-apps.git logos-apps || true
-          find logos-apps -name "*.svg" | wc -l
-
       - name: Install dependencies
         run: npm install
 
-      - name: Build 30,000 icons
+      - name: Build 100 system + 100 games
         env:
-          APP_TARGET: '15000'
-          GAME_TARGET: '15000'
-          OUT_SIZE: '512'
-          FORMAT: 'webp'
-          QUALITY: '85'
+          SYS_TARGET: '100'
+          GAME_TARGET: '100'
+          OUT_SIZE: '1024'
+          FORMAT: 'png'
+          QUALITY: '90'
         run: node build.js
 
       - name: Upload ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: glassora-30k-icons
+          name: glassora-200-icons
           path: |
-            glassora_30000.zip
+            glassora_200.zip
             preview_system.jpg
-            preview_store.jpg
             preview_games.jpg
             manifest.json
           retention-days: 30
@@ -51,6 +45,6 @@ jobs:
         run: |
           git config user.name github-actions
           git config user.email github-actions@github.com
-          git add preview_system.jpg preview_store.jpg preview_games.jpg manifest.json || true
+          git add preview_system.jpg preview_games.jpg manifest.json || true
           git commit -m "Update previews and manifest" || true
           git push || true
