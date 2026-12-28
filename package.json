@@ -1,10 +1,11 @@
 {
   "name": "glassora-engine",
-  "version": "2.0.0",
+  "version": "4.0.0",
   "type": "module",
   "dependencies": {
     "@napi-rs/canvas": "^0.1.65",
     "archiver": "^7.0.1",
-    "sharp": "^0.33.5"
+    "sharp": "^0.33.5",
+    "simple-icons": "^13.0.0"
   }
 }
