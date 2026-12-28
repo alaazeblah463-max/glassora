@@ -1,4 +1,4 @@
-name: Build Glassora Icons
+name: Build Glassora 100 Icons
 
 on:
   push:
@@ -18,15 +18,15 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Download logos-apps library (15k SVG logos)
+      - name: Download logos-apps library
         run: |
-          git clone --depth 1 https://github.com/ln-dev7/logos-apps.git logos-apps
-          echo "✅ Logos library ready"
+          git clone --depth 1 https://github.com/ln-dev7/logos-apps.git logos-apps || true
+          find logos-apps -name "*.svg" | wc -l
 
       - name: Install dependencies
         run: npm install
 
-      - name: Build 100 icons
+      - name: Build 100 icons (PNG 1024)
         env:
           TARGET: '100'
           OUT_SIZE: '1024'
