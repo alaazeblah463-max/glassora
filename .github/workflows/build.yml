@@ -18,6 +18,11 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Download logos-apps library (15k SVG logos)
+        run: |
+          git clone --depth 1 https://github.com/ln-dev7/logos-apps.git logos-apps
+          echo "✅ Logos library ready"
+
       - name: Install dependencies
         run: npm install
 
