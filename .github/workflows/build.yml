@@ -1,4 +1,4 @@
-name: Build Glassora 100 Icons
+name: Build Glassora 30k Icons (Unique)
 
 on:
   push:
@@ -26,17 +26,20 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Build 100 icons (PNG 1024)
+      - name: Build 30,000 unique icons
         env:
-          TARGET: '100'
-          OUT_SIZE: '1024'
-          FORMAT: 'png'
+          TARGET: '30000'
+          FETCH_MULT: '2.0'
+          OUT_SIZE: '512'
+          FORMAT: 'webp'
+          QUALITY: '85'
+          REQUIRE_REAL_LOGO: '1'
         run: node build.js
 
       - name: Upload ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: glassora-100-icons
+          name: glassora-30k-icons
           path: |
             glassora_icons.zip
             preview.jpg
