@@ -43,12 +43,13 @@ jobs:
             glassora_icons.zip
             preview_apps.jpg
             preview_games.jpg
+            manifest.json
           retention-days: 30
 
-      - name: Commit previews
+      - name: Commit previews and manifest
         run: |
           git config user.name github-actions
           git config user.email github-actions@github.com
-          git add preview_apps.jpg preview_games.jpg || true
-          git commit -m "Update previews" || true
+          git add preview_apps.jpg preview_games.jpg manifest.json || true
+          git commit -m "Update previews and manifest" || true
           git push || true
