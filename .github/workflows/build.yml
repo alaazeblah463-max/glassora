@@ -1,4 +1,4 @@
-name: Build Glassora (100 apps + 100 games)
+name: Build Glassora 30k Icons (Organized)
 
 on:
   push:
@@ -26,22 +26,23 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Build 100 apps + 100 games
+      - name: Build 30,000 icons
         env:
-          APP_TARGET: '100'
-          GAME_TARGET: '100'
-          OUT_SIZE: '1024'
-          FORMAT: 'png'
-          QUALITY: '90'
+          APP_TARGET: '15000'
+          GAME_TARGET: '15000'
+          OUT_SIZE: '512'
+          FORMAT: 'webp'
+          QUALITY: '85'
         run: node build.js
 
       - name: Upload ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: glassora-200-icons
+          name: glassora-30k-icons
           path: |
-            glassora_icons.zip
-            preview_apps.jpg
+            glassora_30000.zip
+            preview_system.jpg
+            preview_store.jpg
             preview_games.jpg
             manifest.json
           retention-days: 30
@@ -50,6 +51,6 @@ jobs:
         run: |
           git config user.name github-actions
           git config user.email github-actions@github.com
-          git add preview_apps.jpg preview_games.jpg manifest.json || true
+          git add preview_system.jpg preview_store.jpg preview_games.jpg manifest.json || true
           git commit -m "Update previews and manifest" || true
           git push || true
