@@ -17,153 +17,231 @@ const G           = 768;
 const FOLDER_SYS  = 'system_apps';
 const FOLDER_GAME = 'ios_games';
 
-// ==================== APPLE SYSTEM APPS ====================
-// (bundleId → اسم العرض) — تطبيقات موجودة على iTunes
-const APPLE_ITUNES_APPS = {
-  'com.apple.AppStore': 'App Store',
-  'com.apple.MobileStore': 'iTunes Store',
-  'com.apple.store.Jolly': 'Apple Store',
-  'com.apple.iBooks': 'Books',
-  'com.apple.podcasts': 'Podcasts',
-  'com.apple.tv': 'TV',
-  'com.apple.Music': 'Music',
-  'com.apple.Fitness': 'Fitness',
-  'com.apple.Home': 'Home',
-  'com.apple.findmy': 'Find My',
-  'com.apple.Bridge': 'Watch',
-  'com.apple.stocks': 'Stocks',
-  'com.apple.Translate': 'Translate',
-  'com.apple.Pages': 'Pages',
-  'com.apple.Numbers': 'Numbers',
-  'com.apple.Keynote': 'Keynote',
-  'com.apple.mobilegarageband': 'GarageBand',
-  'com.apple.iMovie': 'iMovie',
-  'com.apple.tips': 'Tips',
-  'com.apple.freeform': 'Freeform',
-  'com.apple.journal': 'Journal',
-  'com.apple.clips': 'Clips',
-  'com.apple.Music.MusicMemorizer': 'Music Memos',
-  'com.apple.Photo-Booth': 'Photo Booth',
-  'com.apple.mobilelogic': 'Logic Pro',
-  'com.apple.FinalCutApp': 'Final Cut Pro',
-  'com.apple.classroom': 'Classroom',
-  'com.apple.TestFlight': 'TestFlight',
-  'com.apple.swiftplaygrounds': 'Swift Playgrounds',
-  'com.apple.applesupport': 'Apple Support',
-  'com.apple.music.classical': 'Apple Music Classical',
-  'com.apple.shortcuts': 'Shortcuts'
-};
+// ==================== 100 SYSTEM APPS (MDI) ====================
+const SYSTEM_APPS = [
+  // Core (25)
+  { name: 'Weather', icon: 'mdi:weather-partly-cloudy' },
+  { name: 'Clock', icon: 'mdi:clock-outline' },
+  { name: 'Phone', icon: 'mdi:phone' },
+  { name: 'Messages', icon: 'mdi:message-text' },
+  { name: 'Camera', icon: 'mdi:camera' },
+  { name: 'Photos', icon: 'mdi:image-multiple' },
+  { name: 'Safari', icon: 'mdi:compass' },
+  { name: 'Calendar', icon: 'mdi:calendar' },
+  { name: 'Notes', icon: 'mdi:notebook' },
+  { name: 'Reminders', icon: 'mdi:format-list-bulleted' },
+  { name: 'Maps', icon: 'mdi:map-marker' },
+  { name: 'Health', icon: 'mdi:heart-pulse' },
+  { name: 'Wallet', icon: 'mdi:wallet' },
+  { name: 'Calculator', icon: 'mdi:calculator' },
+  { name: 'Compass', icon: 'mdi:compass-rose' },
+  { name: 'Voice Memos', icon: 'mdi:microphone' },
+  { name: 'Settings', icon: 'mdi:cog' },
+  { name: 'Files', icon: 'mdi:folder' },
+  { name: 'Contacts', icon: 'mdi:account-box' },
+  { name: 'FaceTime', icon: 'mdi:video' },
+  { name: 'Mail', icon: 'mdi:email' },
+  { name: 'Measure', icon: 'mdi:ruler' },
+  { name: 'Magnifier', icon: 'mdi:magnify-plus' },
+  { name: 'Shortcuts', icon: 'mdi:flash' },
+  { name: 'Screen Time', icon: 'mdi:timer-outline' },
 
-// تطبيقات نظام iOS المدمجة (غير موجودة على iTunes) → اسم أيقونة MDI
-const APPLE_MDI_APPS = {
-  'Weather': 'weather-partly-cloudy',
-  'Clock': 'clock-outline',
-  'Phone': 'phone',
-  'Messages': 'message-text',
-  'Camera': 'camera',
-  'Photos': 'image-multiple',
-  'Safari': 'compass',
-  'Calendar': 'calendar',
-  'Notes': 'notebook',
-  'Reminders': 'format-list-bulleted',
-  'Maps': 'map-marker',
-  'Health': 'heart',
-  'Wallet': 'wallet',
-  'Calculator': 'calculator',
-  'Compass': 'compass-rose',
-  'Voice Memos': 'waveform',
-  'Settings': 'cog',
-  'Files': 'folder',
-  'Contacts': 'account-box',
-  'FaceTime': 'video',
-  'Mail': 'email',
-  'Measure': 'ruler',
-  'Magnifier': 'magnify',
-  'Screen Time': 'timer-sand',
-  'News': 'newspaper',
-  'Passwords': 'form-textbox-password',
-  'Find Devices': 'map-marker-radius',
-  'Barcode Scanner': 'barcode-scan',
-  'Code Scanner': 'qrcode-scan',
-  'Level': 'angle-acute',
-  'Remote': 'remote',
-  'AirDrop': 'near-me',
-  'Bluetooth': 'bluetooth',
-  'Wi-Fi': 'wifi',
-  'Cellular': 'signal',
-  'Notifications': 'bell',
-  'Focus': 'circle-half-full',
-  'AirPlay': 'cast',
-  'Screen Mirroring': 'cast-connected',
-  'AirPrint': 'printer',
-  'Sound Recognition': 'waveform',
-  'Dictation': 'microphone',
-  'Keyboard': 'keyboard',
-  'Display': 'monitor',
-  'Brightness': 'brightness-6',
-  'Wallpaper': 'wallpaper',
-  'Battery': 'battery',
-  'Storage': 'harddisk',
-  'Privacy': 'shield-lock',
-  'Emergency': 'alarm-light',
-  'SOS': 'phone-alert',
-  'Tracking': 'crosshairs-gps',
-  'Focus Modes': 'circle-half-full',
-  'Location': 'crosshairs-gps',
-  'Accessibility': 'human',
-  'App Limits': 'timer',
-  'Do Not Disturb': 'minus-circle',
-  'Ringtones': 'music-note',
-  'Vibration': 'vibrate',
-  'Date & Time': 'calendar-clock',
-  'Language': 'translate',
-  'Update': 'update',
-  'About': 'information',
-  'Reset': 'refresh',
-  'Backup': 'cloud-upload',
-  'Family Sharing': 'account-group',
-  'Sign in': 'login',
-  'iCloud': 'cloud',
-  'Apple ID': 'account-circle',
-  'Payment': 'credit-card',
-  'Subscriptions': 'autorenew'
-};
+  // Apple Apps (20)
+  { name: 'App Store', icon: 'mdi:storefront' },
+  { name: 'iTunes Store', icon: 'mdi:music-note-eighth' },
+  { name: 'Apple Store', icon: 'mdi:shopping' },
+  { name: 'Books', icon: 'mdi:book-open-page-variant' },
+  { name: 'Podcasts', icon: 'mdi:podcast' },
+  { name: 'TV', icon: 'mdi:television' },
+  { name: 'Music', icon: 'mdi:music' },
+  { name: 'Fitness', icon: 'mdi:run' },
+  { name: 'Home', icon: 'mdi:home' },
+  { name: 'Watch', icon: 'mdi:watch' },
+  { name: 'Stocks', icon: 'mdi:chart-line' },
+  { name: 'Translate', icon: 'mdi:translate' },
+  { name: 'Pages', icon: 'mdi:file-document' },
+  { name: 'Numbers', icon: 'mdi:file-table' },
+  { name: 'Keynote', icon: 'mdi:presentation' },
+  { name: 'GarageBand', icon: 'mdi:guitar-electric' },
+  { name: 'iMovie', icon: 'mdi:movie-open' },
+  { name: 'Tips', icon: 'mdi:lightbulb' },
+  { name: 'Freeform', icon: 'mdi:draw' },
+  { name: 'Journal', icon: 'mdi:book' },
 
-// ==================== FAMOUS GAMES ====================
-const FAMOUS_GAME_TERMS = [
-  'minecraft','roblox','fortnite','pubg','call of duty mobile','genshin impact',
-  'candy crush','pokemon go','among us','angry birds','need for speed',
-  'asphalt','subway surfers','clash of clans','clash royale','brawl stars',
-  'free fire','mobile legends','league of legends wild rift','solo leveling arise',
-  'royal match','coin master','homescapes','gardenscapes','fishdom','toon blast',
-  'words with friends','scrabble','chess','ludo king','8 ball pool',
-  'dragon ball legends','marvel strike force','sim city','the sims mobile',
-  'tetris','pac man','sonic','mario kart','fifa mobile','efootball',
-  'nba 2k mobile','madden nfl mobile','real racing 3','csr racing 2',
-  'mortal kombat mobile','tekken','final fantasy','hearthstone','stumble guys',
-  'fall guys','golf clash','wordscapes','sudoku','solitaire','mahjong',
-  'brain out','trivia crack','bingo blitz','bubble shooter','rise of kingdoms',
-  'state of survival','raid shadow legends','afk arena','idle heroes',
-  'clash royale','hay day','boom beach','bbq','dragon city','monster legends',
-  'summoners war','puzzles and survival','puzzles and dragons','plants vs zombies',
-  'geometry dash','stardew valley','terraria','bloons td 6','slay the spire',
-  'plague inc','cultist simulator','monument valley','altos odyssey','alto',
-  'jetpack joyride','fruit ninja','temple run','doodle jump','crossy road',
-  'smash hit','hill climb racing','beach buggy racing','bad piggies','cut the rope',
-  'where is my water','tiny wings','dumb ways to die','bendy','fnaf','five nights',
-  'lego star wars','lego batman','lego marvel','brawlhalla','smite','vainglory'
+  // Settings & Utilities (55)
+  { name: 'AirDrop', icon: 'mdi:near-me' },
+  { name: 'Bluetooth', icon: 'mdi:bluetooth' },
+  { name: 'Wi-Fi', icon: 'mdi:wifi' },
+  { name: 'Cellular', icon: 'mdi:signal-cellular-3' },
+  { name: 'Battery', icon: 'mdi:battery-90' },
+  { name: 'Wallpaper', icon: 'mdi:image' },
+  { name: 'Keyboard', icon: 'mdi:keyboard' },
+  { name: 'Brightness', icon: 'mdi:brightness-6' },
+  { name: 'Do Not Disturb', icon: 'mdi:minus-circle' },
+  { name: 'Airplane Mode', icon: 'mdi:airplane' },
+  { name: 'VPN', icon: 'mdi:vpn' },
+  { name: 'Hotspot', icon: 'mdi:wifi-star' },
+  { name: 'Notifications', icon: 'mdi:bell' },
+  { name: 'Focus', icon: 'mdi:circle-half-full' },
+  { name: 'Location', icon: 'mdi:crosshairs-gps' },
+  { name: 'Privacy', icon: 'mdi:shield-lock' },
+  { name: 'Security', icon: 'mdi:shield' },
+  { name: 'Storage', icon: 'mdi:harddisk' },
+  { name: 'Display', icon: 'mdi:monitor' },
+  { name: 'Sound', icon: 'mdi:speaker' },
+  { name: 'Haptics', icon: 'mdi:vibrate' },
+  { name: 'Accessibility', icon: 'mdi:human' },
+  { name: 'SOS', icon: 'mdi:phone-alert' },
+  { name: 'Emergency', icon: 'mdi:alarm-light' },
+  { name: 'Screen Recording', icon: 'mdi:record-rec' },
+  { name: 'Voice Control', icon: 'mdi:account-voice' },
+  { name: 'Dictation', icon: 'mdi:microphone-outline' },
+  { name: 'Siri', icon: 'mdi:microphone-message' },
+  { name: 'Apple Pencil', icon: 'mdi:pencil' },
+  { name: 'Level', icon: 'mdi:angle-acute' },
+  { name: 'Decibel', icon: 'mdi:volume-high' },
+  { name: 'Timer', icon: 'mdi:timer' },
+  { name: 'Stopwatch', icon: 'mdi:timer-sand' },
+  { name: 'Alarm', icon: 'mdi:alarm' },
+  { name: 'World Clock', icon: 'mdi:clock-time-four' },
+  { name: 'Bedtime', icon: 'mdi:bed' },
+  { name: 'Sleep', icon: 'mdi:sleep' },
+  { name: 'Sound Recognition', icon: 'mdi:waveform' },
+  { name: 'Barcode Scanner', icon: 'mdi:barcode-scan' },
+  { name: 'QR Code Scanner', icon: 'mdi:qrcode-scan' },
+  { name: 'Fingerprint', icon: 'mdi:fingerprint' },
+  { name: 'Face ID', icon: 'mdi:face-recognition' },
+  { name: 'Apple Pay', icon: 'mdi:credit-card' },
+  { name: 'iCloud', icon: 'mdi:cloud' },
+  { name: 'iCloud Drive', icon: 'mdi:cloud-upload' },
+  { name: 'Apple ID', icon: 'mdi:account-circle' },
+  { name: 'Family Sharing', icon: 'mdi:account-group' },
+  { name: 'AirPlay', icon: 'mdi:cast' },
+  { name: 'Screen Mirroring', icon: 'mdi:cast-connected' },
+  { name: 'AirPrint', icon: 'mdi:printer' },
+  { name: 'Date & Time', icon: 'mdi:calendar-clock' },
+  { name: 'Language', icon: 'mdi:translate' },
+  { name: 'Update', icon: 'mdi:update' },
+  { name: 'About', icon: 'mdi:information' },
+  { name: 'Reset', icon: 'mdi:refresh' }
 ];
 
-const GAME_GENRE_TERMS = ['game','puzzle','racing','shooter','action','strategy',
-  'adventure','simulation','arcade','board game','card game','rpg','casual',
-  'mmo','sports game','fighting game','platformer','match 3','merge','idle',
-  'battle royale','survival','trivia','word game','brain game'];
+// ==================== 100 GAMES ====================
+const GAMES = [
+  // Game Brands (Simple Icons) — 10
+  { name: 'EA', icon: 'simple:ea' },
+  { name: 'Riot Games', icon: 'simple:riotgames' },
+  { name: 'Epic Games', icon: 'simple:epicgames' },
+  { name: 'Ubisoft', icon: 'simple:ubisoft' },
+  { name: 'Roblox', icon: 'simple:roblox' },
+  { name: 'Steam', icon: 'simple:steam' },
+  { name: 'PlayStation', icon: 'simple:playstation' },
+  { name: 'Xbox', icon: 'simple:xbox' },
+  { name: 'Rockstar Games', icon: 'simple:rockstargames' },
+  { name: 'Blizzard', icon: 'simple:blizzard' },
 
-const COUNTRIES = ['us','gb','ca','au','de','fr','jp','kr','br','in'];
+  // Famous Games by Theme (MDI) — 90
+  { name: 'Minecraft', icon: 'mdi:cube-outline' },
+  { name: 'PUBG', icon: 'mdi:crosshairs' },
+  { name: 'Among Us', icon: 'mdi:alien' },
+  { name: 'Angry Birds', icon: 'mdi:bird' },
+  { name: 'Clash of Clans', icon: 'mdi:castle' },
+  { name: 'Clash Royale', icon: 'mdi:crown' },
+  { name: 'Brawl Stars', icon: 'mdi:star-four-points' },
+  { name: 'Free Fire', icon: 'mdi:fire' },
+  { name: 'Genshin Impact', icon: 'mdi:dragon' },
+  { name: 'Candy Crush', icon: 'mdi:candy' },
+  { name: 'Pokémon GO', icon: 'mdi:circle-multiple' },
+  { name: 'Fortnite', icon: 'mdi:sword-cross' },
+  { name: 'Call of Duty', icon: 'mdi:skull' },
+  { name: 'Need for Speed', icon: 'mdi:car-sports' },
+  { name: 'Asphalt', icon: 'mdi:racing-helmet' },
+  { name: 'Subway Surfers', icon: 'mdi:run-fast' },
+  { name: 'Royal Match', icon: 'mdi:diamond-stone' },
+  { name: 'Coin Master', icon: 'mdi:coins' },
+  { name: 'Homescapes', icon: 'mdi:home' },
+  { name: 'Gardenscapes', icon: 'mdi:flower' },
+  { name: 'Fishdom', icon: 'mdi:fish' },
+  { name: 'Toon Blast', icon: 'mdi:bomb' },
+  { name: 'Chess', icon: 'mdi:chess-king' },
+  { name: 'Solitaire', icon: 'mdi:cards-playing' },
+  { name: 'Sudoku', icon: 'mdi:grid' },
+  { name: 'Tetris', icon: 'mdi:cube-scan' },
+  { name: 'Pac-Man', icon: 'mdi:pac-man' },
+  { name: 'Sonic', icon: 'mdi:run' },
+  { name: 'Mario Kart', icon: 'mdi:go-kart' },
+  { name: 'FIFA', icon: 'mdi:soccer' },
+  { name: 'eFootball', icon: 'mdi:soccer-field' },
+  { name: 'NBA 2K', icon: 'mdi:basketball' },
+  { name: 'Madden NFL', icon: 'mdi:football' },
+  { name: 'Real Racing', icon: 'mdi:steering' },
+  { name: 'Mortal Kombat', icon: 'mdi:sword' },
+  { name: 'Tekken', icon: 'mdi:knife' },
+  { name: 'Final Fantasy', icon: 'mdi:crystal-ball' },
+  { name: 'Hearthstone', icon: 'mdi:cards' },
+  { name: 'Fall Guys', icon: 'mdi:account-group' },
+  { name: 'Golf Clash', icon: 'mdi:golf' },
+  { name: 'Wordscapes', icon: 'mdi:alpha-w-box' },
+  { name: 'Brain Out', icon: 'mdi:brain' },
+  { name: 'Trivia Crack', icon: 'mdi:head-question' },
+  { name: 'Bingo Blitz', icon: 'mdi:dice-5' },
+  { name: 'Bubble Shooter', icon: 'mdi:circle-multiple-outline' },
+  { name: 'Rise of Kingdoms', icon: 'mdi:chess-rook' },
+  { name: 'State of Survival', icon: 'mdi:zombie' },
+  { name: 'Raid Shadow Legends', icon: 'mdi:shield-sword' },
+  { name: 'AFK Arena', icon: 'mdi:shield-star' },
+  { name: 'Idle Heroes', icon: 'mdi:shield' },
+  { name: 'Hay Day', icon: 'mdi:barn' },
+  { name: 'Boom Beach', icon: 'mdi:land-mines' },
+  { name: 'Dragon City', icon: 'mdi:fire-circle' },
+  { name: 'Monster Legends', icon: 'mdi:unicorn' },
+  { name: 'Summoners War', icon: 'mdi:magic-staff' },
+  { name: 'Plants vs Zombies', icon: 'mdi:flower-tulip' },
+  { name: 'Geometry Dash', icon: 'mdi:triangle' },
+  { name: 'Stardew Valley', icon: 'mdi:tractor' },
+  { name: 'Terraria', icon: 'mdi:tree' },
+  { name: 'Bloons TD', icon: 'mdi:balloon' },
+  { name: 'Slay the Spire', icon: 'mdi:cards-outline' },
+  { name: 'Plague Inc', icon: 'mdi:virus' },
+  { name: 'Monument Valley', icon: 'mdi:maze' },
+  { name: 'Jetpack Joyride', icon: 'mdi:rocket' },
+  { name: 'Fruit Ninja', icon: 'mdi:fruit-watermelon' },
+  { name: 'Temple Run', icon: 'mdi:run' },
+  { name: 'Doodle Jump', icon: 'mdi:arrow-up-bold' },
+  { name: 'Crossy Road', icon: 'mdi:chicken' },
+  { name: 'Smash Hit', icon: 'mdi:diamond' },
+  { name: 'Hill Climb Racing', icon: 'mdi:car' },
+  { name: 'Bad Piggies', icon: 'mdi:pig' },
+  { name: 'Cut the Rope', icon: 'mdi:link-variant' },
+  { name: 'Where is My Water', icon: 'mdi:water' },
+  { name: 'Tiny Wings', icon: 'mdi:bird' },
+  { name: 'Five Nights at Freddy\'s', icon: 'mdi:robot' },
+  { name: 'Brawlhalla', icon: 'mdi:sword-cross' },
+  { name: 'Smite', icon: 'mdi:lightning-bolt' },
+  { name: 'Vainglory', icon: 'mdi:sword' },
+  { name: 'Ludo King', icon: 'mdi:dice-6' },
+  { name: '8 Ball Pool', icon: 'mdi:billiards' },
+  { name: 'Dragon Ball Legends', icon: 'mdi:star-circle' },
+  { name: 'Marvel Strike Force', icon: 'mdi:shield-cross' },
+  { name: 'SimCity', icon: 'mdi:city' },
+  { name: 'The Sims', icon: 'mdi:account-supervisor' },
+  { name: 'Disney Emoji Blitz', icon: 'mdi:emoticon-happy' },
+  { name: 'Mario Party', icon: 'mdi:dice-4' },
+  { name: 'Kirby', icon: 'mdi:star' },
+  { name: 'Zelda', icon: 'mdi:shield-sword-outline' },
+  { name: 'Animal Crossing', icon: 'mdi:leaf' },
+  { name: 'Splatoon', icon: 'mdi:water-polo' }
+];
 
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+// ==================== GAME FALLBACKS ====================
+const GAME_FALLBACK_ICONS = [
+  'mdi:gamepad', 'mdi:gamepad-variant', 'mdi:gamepad-circle',
+  'mdi:gamepad-square', 'mdi:gamepad-round', 'mdi:gamepad-wide'
+];
 
 // ==================== UTILS ====================
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
 function superellipsePath(ctx, cx, cy, a, b, n = 5, steps = 280) {
   ctx.beginPath();
   for (let i = 0; i <= steps; i++) {
@@ -205,91 +283,124 @@ function sanitizeFilename(name) {
 
 async function fileExists(p) { try { await fs.access(p); return true; } catch { return false; } }
 
-// ==================== aHash ====================
-function aHash(canvas) {
-  const s = createCanvas(24, 24);
-  const c = s.getContext('2d');
-  c.drawImage(canvas, 0, 0, 24, 24);
-  const d = c.getImageData(0,0,24,24).data;
-  const vals = new Array(24*24);
-  let sum = 0;
-  for (let i = 0; i < vals.length; i++) {
-    const v = (d[i*4]*0.299 + d[i*4+1]*0.587 + d[i*4+2]*0.114) * (d[i*4+3]/255);
-    vals[i] = v; sum += v;
-  }
-  const avg = sum / vals.length;
-  let bits = 0n;
-  for (let i = 0; i < vals.length; i++) if (vals[i] > avg) bits |= (1n << BigInt(i));
-  return bits;
+// ==================== SIMPLE ICONS ====================
+const simpleMap = new Map();
+async function initSimpleIcons() {
+  try {
+    const mod = await import('simple-icons');
+    let count = 0;
+    for (const v of Object.values(mod)) {
+      if (v && typeof v === 'object' && v.path && (v.slug || v.title)) {
+        if (v.slug) simpleMap.set(v.slug.toLowerCase(), v.path);
+        if (v.title) simpleMap.set(v.title.toLowerCase().replace(/[^a-z0-9]/g, ''), v.path);
+        count++;
+      }
+    }
+    console.log(`📚 Simple Icons: ${count}`);
+  } catch (e) { console.log('⚠️ simple-icons:', e.message); }
 }
 
-// ==================== SVG helpers ====================
-async function svgToCanvas(svgString) {
-  const cleaned = svgString
-    .replace(/<rect[^>]*(width="100%"|width="24"|viewBox)[^>]*>/gi,'')
-    .replace(/fill="[^"]*"/g,'fill="#ffffff"')
-    .replace(/stroke="[^"]*"/g,'stroke="#ffffff"');
-  const png = await sharp(Buffer.from(cleaned), { density: 300 })
-    .resize(G, G, { fit: 'contain', background: { r:0,g:0,b:0,alpha:0 } })
-    .png().toBuffer();
-  const img = await loadImage(png);
-  const c = createCanvas(G, G);
-  c.getContext('2d').drawImage(img, 0, 0, G, G);
-  return c;
+// ==================== ICON FETCHER ====================
+async function fetchIconSvg(iconSpec) {
+  if (!iconSpec || !iconSpec.includes(':')) return null;
+  const [prefix, name] = iconSpec.split(':');
+  if (prefix === 'simple') {
+    const key = name.toLowerCase();
+    const keyClean = key.replace(/[^a-z0-9]/g, '');
+    if (simpleMap.has(key)) {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#fff" d="${simpleMap.get(key)}"/></svg>`;
+    }
+    if (simpleMap.has(keyClean)) {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#fff" d="${simpleMap.get(keyClean)}"/></svg>`;
+    }
+    return null;
+  }
+  if (prefix === 'mdi' || prefix === 'game-icons') {
+    try {
+      const url = `https://api.iconify.design/${prefix}/${name}.svg`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+      if (res.ok) {
+        const svg = await res.text();
+        if (svg.includes('<svg')) return svg;
+      }
+    } catch {}
+    return null;
+  }
+  return null;
 }
 
-// تحويل أي canvas شفاف → شعار فضي (نفس ألوان Glassora)
-function makeSilver(canvas) {
-  const W = canvas.width, H = canvas.height;
-  const d = canvas.getContext('2d').getImageData(0,0,W,H).data;
-  const maskCanvas = createCanvas(W, H);
-  const mctx = maskCanvas.getContext('2d');
-  const mid = mctx.createImageData(W, H);
-  for (let i = 0; i < W*H; i++) {
-    const a = d[i*4+3] / 255;
-    const boost = a > 0.06 ? Math.min(1, a * 1.15) : 0;
-    mid.data[i*4] = 255; mid.data[i*4+1] = 255; mid.data[i*4+2] = 255;
-    mid.data[i*4+3] = Math.round(boost * 255);
+// ==================== SVG → SILVER CANVAS ====================
+async function svgStringToSilver(svg) {
+  try {
+    const cleaned = svg
+      .replace(/<rect[^>]*(width="100%"|width="24"|viewBox)[^>]*>/gi,'')
+      .replace(/fill="(?!none)[^"]*"/g, 'fill="#ffffff"')
+      .replace(/stroke="(?!none)[^"]*"/g, 'stroke="#ffffff"');
+    const png = await sharp(Buffer.from(cleaned), { density: 300 })
+      .resize(G, G, { fit:'contain', background:{r:0,g:0,b:0,alpha:0} })
+      .png().toBuffer();
+    const img = await loadImage(png);
+    const c = createCanvas(G, G);
+    c.getContext('2d').drawImage(img, 0, 0, G, G);
+
+    // Build silver mask from alpha
+    const d = c.getContext('2d').getImageData(0, 0, G, G).data;
+    const maskCanvas = createCanvas(G, G);
+    const mctx = maskCanvas.getContext('2d');
+    const mid = mctx.createImageData(G, G);
+    for (let i = 0; i < G * G; i++) {
+      const a = d[i * 4 + 3] / 255;
+      const boost = a > 0.06 ? Math.min(1, a * 1.15) : 0;
+      mid.data[i * 4] = 255;
+      mid.data[i * 4 + 1] = 255;
+      mid.data[i * 4 + 2] = 255;
+      mid.data[i * 4 + 3] = Math.round(boost * 255);
+    }
+    mctx.putImageData(mid, 0, 0);
+
+    const out = createCanvas(G, G);
+    const octx = out.getContext('2d');
+    octx.drawImage(maskCanvas, 0, 0);
+    octx.globalCompositeOperation = 'source-in';
+    const grad = octx.createLinearGradient(0, 0, 0, G);
+    grad.addColorStop(0.00, '#ffffff');
+    grad.addColorStop(0.32, '#f9f9fd');
+    grad.addColorStop(0.68, '#e6e5ee');
+    grad.addColorStop(1.00, '#cac9d4');
+    octx.fillStyle = grad;
+    octx.fillRect(0, 0, G, G);
+
+    octx.globalCompositeOperation = 'source-atop';
+    const puff = octx.createLinearGradient(0, 0, 0, G);
+    puff.addColorStop(0.00, 'rgba(255,255,255,0.72)');
+    puff.addColorStop(0.28, 'rgba(255,255,255,0.12)');
+    puff.addColorStop(0.68, 'rgba(0,0,0,0)');
+    puff.addColorStop(1.00, 'rgba(20,16,28,0.10)');
+    octx.fillStyle = puff;
+    octx.fillRect(0, 0, G, G);
+
+    return trimCanvasToContent(out);
+  } catch (e) {
+    console.log('svgStringToSilver:', e.message);
+    return null;
   }
-  mctx.putImageData(mid, 0, 0);
-
-  const out = createCanvas(W, H);
-  const octx = out.getContext('2d');
-  octx.drawImage(maskCanvas, 0, 0);
-  octx.globalCompositeOperation = 'source-in';
-  const grad = octx.createLinearGradient(0,0,0,H);
-  grad.addColorStop(0.00,'#ffffff');
-  grad.addColorStop(0.32,'#f9f9fd');
-  grad.addColorStop(0.68,'#e6e5ee');
-  grad.addColorStop(1.00,'#cac9d4');
-  octx.fillStyle = grad; octx.fillRect(0,0,W,H);
-
-  octx.globalCompositeOperation = 'source-atop';
-  const puff = octx.createLinearGradient(0,0,0,H);
-  puff.addColorStop(0.00,'rgba(255,255,255,0.72)');
-  puff.addColorStop(0.28,'rgba(255,255,255,0.12)');
-  puff.addColorStop(0.68,'rgba(0,0,0,0)');
-  puff.addColorStop(1.00,'rgba(20,16,28,0.10)');
-  octx.fillStyle = puff; octx.fillRect(0,0,W,H);
-
-  return trimCanvasToContent(out);
 }
 
 function trimCanvasToContent(canvas) {
   const W = canvas.width, H = canvas.height;
-  const d = canvas.getContext('2d').getImageData(0,0,W,H).data;
-  let minX=W, minY=H, maxX=-1, maxY=-1;
-  for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
-    if (d[(y*W+x)*4+3] > 12) {
-      if (x<minX) minX=x; if (x>maxX) maxX=x;
-      if (y<minY) minY=y; if (y>maxY) maxY=y;
+  const d = canvas.getContext('2d').getImageData(0, 0, W, H).data;
+  let minX = W, minY = H, maxX = -1, maxY = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (d[(y * W + x) * 4 + 3] > 12) {
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
     }
   }
   if (maxX < 0) return canvas;
   const pad = 4;
-  minX = Math.max(0, minX-pad); minY = Math.max(0, minY-pad);
-  maxX = Math.min(W-1, maxX+pad); maxY = Math.min(H-1, maxY+pad);
-  const w = maxX-minX+1, h = maxY-minY+1;
+  minX = Math.max(0, minX - pad); minY = Math.max(0, minY - pad);
+  maxX = Math.min(W - 1, maxX + pad); maxY = Math.min(H - 1, maxY + pad);
+  const w = maxX - minX + 1, h = maxY - minY + 1;
   const out = createCanvas(w, h);
   out.getContext('2d').drawImage(canvas, minX, minY, w, h, 0, 0, w, h);
   return out;
@@ -300,69 +411,69 @@ let BASE_GLASS = null;
 function buildBaseGlass() {
   const canvas = createCanvas(S, S);
   const ctx = canvas.getContext('2d');
-  const cx=S/2, cy=S/2, a=460, b=460, n=5;
+  const cx = S / 2, cy = S / 2, a = 460, b = 460, n = 5;
 
   ctx.save();
-  ctx.shadowColor='rgba(0,0,0,0.20)'; ctx.shadowBlur=18; ctx.shadowOffsetY=8;
+  ctx.shadowColor = 'rgba(0,0,0,0.20)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 8;
   superellipsePath(ctx, cx, cy, a, b, n);
-  ctx.fillStyle='rgba(255,255,255,0.001)'; ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.001)'; ctx.fill();
   ctx.restore();
 
   ctx.save();
   superellipsePath(ctx, cx, cy, a, b, n); ctx.clip();
 
-  const body = ctx.createLinearGradient(cx, cy-b, cx, cy+b);
-  body.addColorStop(0.00,'rgba(235,233,244,0.22)');
-  body.addColorStop(0.25,'rgba(205,202,216,0.14)');
-  body.addColorStop(0.55,'rgba(175,172,188,0.09)');
-  body.addColorStop(0.82,'rgba(155,152,168,0.11)');
-  body.addColorStop(1.00,'rgba(225,223,236,0.18)');
-  ctx.fillStyle=body; ctx.fillRect(0,0,S,S);
+  const body = ctx.createLinearGradient(cx, cy - b, cx, cy + b);
+  body.addColorStop(0.00, 'rgba(235,233,244,0.22)');
+  body.addColorStop(0.25, 'rgba(205,202,216,0.14)');
+  body.addColorStop(0.55, 'rgba(175,172,188,0.09)');
+  body.addColorStop(0.82, 'rgba(155,152,168,0.11)');
+  body.addColorStop(1.00, 'rgba(225,223,236,0.18)');
+  ctx.fillStyle = body; ctx.fillRect(0, 0, S, S);
 
-  const topMist = ctx.createLinearGradient(cx, cy-b, cx, cy+b*0.16);
-  topMist.addColorStop(0.00,'rgba(255,255,255,0.16)');
-  topMist.addColorStop(0.36,'rgba(255,255,255,0.04)');
-  topMist.addColorStop(1.00,'rgba(255,255,255,0)');
-  ctx.fillStyle=topMist; ctx.fillRect(0,0,S,S);
+  const topMist = ctx.createLinearGradient(cx, cy - b, cx, cy + b * 0.16);
+  topMist.addColorStop(0.00, 'rgba(255,255,255,0.16)');
+  topMist.addColorStop(0.36, 'rgba(255,255,255,0.04)');
+  topMist.addColorStop(1.00, 'rgba(255,255,255,0)');
+  ctx.fillStyle = topMist; ctx.fillRect(0, 0, S, S);
 
-  const botShade = ctx.createLinearGradient(cx, cy+b*0.50, cx, cy+b);
-  botShade.addColorStop(0.00,'rgba(20,16,28,0)');
-  botShade.addColorStop(0.85,'rgba(20,16,28,0.03)');
-  botShade.addColorStop(1.00,'rgba(255,255,255,0.14)');
-  ctx.fillStyle=botShade; ctx.fillRect(0, cy+b*0.50, S, b*0.50);
-
-  ctx.save();
-  ctx.globalAlpha=0.45;
-  for (let x=0;x<S;x+=256) for (let y=0;y<S;y+=256) ctx.drawImage(noiseCanvas, x, y);
-  ctx.restore();
+  const botShade = ctx.createLinearGradient(cx, cy + b * 0.50, cx, cy + b);
+  botShade.addColorStop(0.00, 'rgba(20,16,28,0)');
+  botShade.addColorStop(0.85, 'rgba(20,16,28,0.03)');
+  botShade.addColorStop(1.00, 'rgba(255,255,255,0.14)');
+  ctx.fillStyle = botShade; ctx.fillRect(0, cy + b * 0.50, S, b * 0.50);
 
   ctx.save();
-  superellipsePath(ctx, cx, cy, a-14, b-14, n);
-  const groove = ctx.createLinearGradient(cx-a, cy-b, cx+a, cy+b);
-  groove.addColorStop(0.00,'rgba(0,0,0,0.03)');
-  groove.addColorStop(0.45,'rgba(0,0,0,0.10)');
-  groove.addColorStop(1.00,'rgba(0,0,0,0.18)');
-  ctx.strokeStyle=groove; ctx.lineWidth=8; ctx.stroke();
+  ctx.globalAlpha = 0.45;
+  for (let x = 0; x < S; x += 256) for (let y = 0; y < S; y += 256) ctx.drawImage(noiseCanvas, x, y);
   ctx.restore();
 
   ctx.save();
-  superellipsePath(ctx, cx, cy, a-20, b-20, n);
-  const innerLight = ctx.createLinearGradient(cx-a, cy-b, cx+a, cy+b);
-  innerLight.addColorStop(0.00,'rgba(255,255,255,0.64)');
-  innerLight.addColorStop(0.32,'rgba(255,255,255,0.16)');
-  innerLight.addColorStop(0.65,'rgba(255,255,255,0.04)');
-  innerLight.addColorStop(1.00,'rgba(255,255,255,0.18)');
-  ctx.strokeStyle=innerLight; ctx.lineWidth=4; ctx.stroke();
+  superellipsePath(ctx, cx, cy, a - 14, b - 14, n);
+  const groove = ctx.createLinearGradient(cx - a, cy - b, cx + a, cy + b);
+  groove.addColorStop(0.00, 'rgba(0,0,0,0.03)');
+  groove.addColorStop(0.45, 'rgba(0,0,0,0.10)');
+  groove.addColorStop(1.00, 'rgba(0,0,0,0.18)');
+  ctx.strokeStyle = groove; ctx.lineWidth = 8; ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  superellipsePath(ctx, cx, cy, a - 20, b - 20, n);
+  const innerLight = ctx.createLinearGradient(cx - a, cy - b, cx + a, cy + b);
+  innerLight.addColorStop(0.00, 'rgba(255,255,255,0.64)');
+  innerLight.addColorStop(0.32, 'rgba(255,255,255,0.16)');
+  innerLight.addColorStop(0.65, 'rgba(255,255,255,0.04)');
+  innerLight.addColorStop(1.00, 'rgba(255,255,255,0.18)');
+  ctx.strokeStyle = innerLight; ctx.lineWidth = 4; ctx.stroke();
   ctx.restore();
   ctx.restore();
 
-  superellipsePath(ctx, cx, cy, a-2, b-2, n);
-  const outerRim = ctx.createLinearGradient(cx-a, cy-b, cx+a, cy+b);
-  outerRim.addColorStop(0.00,'rgba(255,255,255,0.86)');
-  outerRim.addColorStop(0.30,'rgba(248,246,255,0.42)');
-  outerRim.addColorStop(0.65,'rgba(225,223,235,0.22)');
-  outerRim.addColorStop(1.00,'rgba(255,255,255,0.50)');
-  ctx.strokeStyle=outerRim; ctx.lineWidth=3.5; ctx.stroke();
+  superellipsePath(ctx, cx, cy, a - 2, b - 2, n);
+  const outerRim = ctx.createLinearGradient(cx - a, cy - b, cx + a, cy + b);
+  outerRim.addColorStop(0.00, 'rgba(255,255,255,0.86)');
+  outerRim.addColorStop(0.30, 'rgba(248,246,255,0.42)');
+  outerRim.addColorStop(0.65, 'rgba(225,223,235,0.22)');
+  outerRim.addColorStop(1.00, 'rgba(255,255,255,0.50)');
+  ctx.strokeStyle = outerRim; ctx.lineWidth = 3.5; ctx.stroke();
 
   return canvas;
 }
@@ -376,10 +487,10 @@ function renderGlassify(logoCanvas) {
   if (logoCanvas) {
     const aspect = logoCanvas.width / logoCanvas.height;
     let maxW, maxH;
-    if (aspect >= 2.2)       { maxW = S*0.70; maxH = S*0.46; }
-    else if (aspect >= 1.45) { maxW = S*0.64; maxH = S*0.50; }
-    else if (aspect <= 0.72) { maxW = S*0.46; maxH = S*0.60; }
-    else                     { maxW = S*0.54; maxH = S*0.54; }
+    if (aspect >= 2.2)       { maxW = S * 0.70; maxH = S * 0.46; }
+    else if (aspect >= 1.45) { maxW = S * 0.64; maxH = S * 0.50; }
+    else if (aspect <= 0.72) { maxW = S * 0.46; maxH = S * 0.60; }
+    else                     { maxW = S * 0.54; maxH = S * 0.54; }
 
     let scale = Math.min(maxW / logoCanvas.width, maxH / logoCanvas.height);
     const maxDim = Math.max(logoCanvas.width, logoCanvas.height) * scale;
@@ -391,14 +502,14 @@ function renderGlassify(logoCanvas) {
     const gy = Math.round((S - gh) / 2);
 
     ctx.save();
-    ctx.shadowColor='rgba(0,0,0,0.36)'; ctx.shadowBlur=16; ctx.shadowOffsetY=7;
+    ctx.shadowColor = 'rgba(0,0,0,0.36)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 7;
     ctx.drawImage(logoCanvas, gx, gy, gw, gh);
     ctx.restore();
 
     if (aspect > 1.55) {
       const d = Math.max(1, Math.round(S * 0.0018));
       const offsets = [[-d,0],[d,0],[0,-d],[0,d],[-d,-d],[d,d],[-d,d],[d,-d]];
-      for (const [ox, oy] of offsets) ctx.drawImage(logoCanvas, gx+ox, gy+oy, gw, gh);
+      for (const [ox, oy] of offsets) ctx.drawImage(logoCanvas, gx + ox, gy + oy, gw, gh);
     }
     ctx.drawImage(logoCanvas, gx, gy, gw, gh);
   }
@@ -410,55 +521,6 @@ function renderGlassify(logoCanvas) {
   octx.imageSmoothingQuality = 'high';
   octx.drawImage(canvas, 0, 0, OUT_SIZE, OUT_SIZE);
   return out;
-}
-
-// ==================== iTunes ====================
-async function itunesLookupBundle(bundleId) {
-  try {
-    const url = `https://itunes.apple.com/lookup?bundleId=${encodeURIComponent(bundleId)}&country=us`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const a = (data.results || [])[0];
-    if (!a || !a.artworkUrl512) return null;
-    return {
-      id: String(a.trackId),
-      bundleId: a.bundleId || bundleId,
-      name: a.trackName || bundleId,
-      iconUrl: a.artworkUrl512.replace(/512x512bb/, '1024x1024bb'),
-      genre: a.primaryGenreName || 'Utilities'
-    };
-  } catch { return null; }
-}
-
-async function itunesSearch(term, country, limit = 200) {
-  try {
-    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&country=${country}&entity=software&limit=${limit}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
-    if (res.status === 429) { console.log('⏸ rate limit 45s'); await sleep(45000); return []; }
-    if (!res.ok) return [];
-    const data = await res.json();
-    return (data.results || [])
-      .filter(a => a.artworkUrl512)
-      .map(a => ({
-        id: String(a.trackId),
-        bundleId: a.bundleId || '',
-        name: a.trackName || '',
-        genre: a.primaryGenreName || 'Utilities',
-        iconUrl: a.artworkUrl512.replace(/512x512bb/, '1024x1024bb')
-      }));
-  } catch { return []; }
-}
-
-// ==================== MDI (Iconify) ====================
-async function fetchMdiSvg(iconName) {
-  try {
-    const res = await fetch(`https://api.iconify.design/mdi/${iconName}.svg`, {
-      signal: AbortSignal.timeout(10000)
-    });
-    if (!res.ok) return null;
-    return await res.text();
-  } catch { return null; }
 }
 
 // ==================== FILE NAMES ====================
@@ -481,232 +543,62 @@ function uniqueFileName(folder, appName) {
   }
 }
 
-// ==================== LOGO SOURCES ====================
-const seenHashes = new Set();
-
-async function saveIcon(logoCanvas, folder, appName, ext, manifest, meta) {
-  const hash = aHash(logoCanvas);
-  if (seenHashes.has(hash)) return { ok: false, reason: 'dup-hash' };
-  seenHashes.add(hash);
-
-  const fileName = uniqueFileName(folder, appName);
-  const outPath = path.join(OUT_DIR, folder, `${fileName}.${ext}`);
-
-  const finalCanvas = renderGlassify(logoCanvas);
-  const buf = FORMAT === 'png'
-    ? finalCanvas.toBuffer('image/png')
-    : finalCanvas.toBuffer('image/webp', QUALITY);
-  await fs.writeFile(outPath, buf);
-
-  manifest.push({ name: appName, file: `${folder}/${fileName}.${ext}`, ...meta });
-  return { ok: true, fileName };
-}
-
-// جلب شعار MDI كـ canvas
-async function getMdiLogo(iconName) {
-  const svg = await fetchMdiSvg(iconName);
-  if (!svg) return null;
-  try {
-    const c = await svgToCanvas(svg);
-    return makeSilver(c);
-  } catch { return null; }
-}
-
-// جلب شعار iTunes كـ canvas (استخراج قناع + تحويل فضي)
-async function getItunesLogo(iconUrl) {
-  try {
-    const res = await fetch(iconUrl, { signal: AbortSignal.timeout(12000) });
-    if (!res.ok) return null;
-    const buf = Buffer.from(await res.arrayBuffer());
-    const img = await loadImage(buf);
-    const c = createCanvas(G, G);
-    const ctx = c.getContext('2d');
-    const side = Math.min(img.width, img.height);
-    ctx.drawImage(img, (img.width-side)/2, (img.height-side)/2, side, side, 0, 0, G, G);
-
-    // استخراج القناع
-    const d = ctx.getImageData(0, 0, G, G).data;
-    let trans = 0;
-    for (let i = 3; i < d.length; i += 4) if (d[i] < 60) trans++;
-    const hasAlpha = trans > G * G * 0.02;
-
-    const maskCanvas = createCanvas(G, G);
-    const mctx = maskCanvas.getContext('2d');
-    const mid = mctx.createImageData(G, G);
-
-    if (hasAlpha) {
-      for (let i = 0; i < G*G; i++) {
-        const a = d[i*4+3] / 255;
-        const boost = a > 0.06 ? Math.min(1, a * 1.15) : 0;
-        mid.data[i*4] = 255; mid.data[i*4+1] = 255; mid.data[i*4+2] = 255;
-        mid.data[i*4+3] = Math.round(boost * 255);
-      }
-    } else {
-      // خلفية موحدة: استخراج بالفرق اللوني
-      const avg = [0,0,0]; let cnt = 0;
-      const cs = Math.max(8, Math.floor(G * 0.03));
-      for (let k = 0; k < cs; k += 2) for (let t = 0; t < cs; t += 2) {
-        for (const [x,y] of [[t,k],[G-1-t,k],[t,G-1-k],[G-1-t,G-1-k]]) {
-          const i = (y*G+x)*4;
-          avg[0]+=d[i]; avg[1]+=d[i+1]; avg[2]+=d[i+2]; cnt++;
-        }
-      }
-      avg[0]/=cnt; avg[1]/=cnt; avg[2]/=cnt;
-      const bgL = 0.299*avg[0] + 0.587*avg[1] + 0.114*avg[2];
-
-      for (let i = 0; i < G*G; i++) {
-        const r=d[i*4], g=d[i*4+1], b=d[i*4+2];
-        const dist = Math.hypot(r-avg[0], g-avg[1], b-avg[2]);
-        const L = 0.299*r + 0.587*g + 0.114*b;
-        const score = Math.max((dist - 30)/95, (Math.abs(L-bgL) - 22)/85);
-        const a = Math.max(0, Math.min(1, score));
-        mid.data[i*4] = 255; mid.data[i*4+1] = 255; mid.data[i*4+2] = 255;
-        mid.data[i*4+3] = Math.round(a * 255);
-      }
-    }
-    mctx.putImageData(mid, 0, 0);
-
-    // تنظيف المكونات الصغيرة
-    const maskData = mctx.getImageData(0, 0, G, G).data;
-    const visited = new Uint8Array(G*G);
-    const stack = new Int32Array(G*G);
-    const keep = new Uint8Array(G*G);
-    for (let i = 0; i < G*G; i++) {
-      if (maskData[i*4+3] > 60 && !visited[i]) {
-        let sp = 0; const pixels = [];
-        stack[sp++] = i; visited[i] = 1;
-        while (sp > 0) {
-          const cur = stack[--sp];
-          pixels.push(cur);
-          const x = cur % G, y = (cur / G) | 0;
-          if (x>0 && !visited[cur-1] && maskData[(cur-1)*4+3]>60) { visited[cur-1]=1; stack[sp++]=cur-1; }
-          if (x<G-1 && !visited[cur+1] && maskData[(cur+1)*4+3]>60) { visited[cur+1]=1; stack[sp++]=cur+1; }
-          if (y>0 && !visited[cur-G] && maskData[(cur-G)*4+3]>60) { visited[cur-G]=1; stack[sp++]=cur-G; }
-          if (y<G-1 && !visited[cur+G] && maskData[(cur+G)*4+3]>60) { visited[cur+G]=1; stack[sp++]=cur+G; }
-        }
-        if (pixels.length >= 25) for (const px of pixels) keep[px] = 1;
-      }
-    }
-    const cleanCanvas = createCanvas(G, G);
-    const cctx = cleanCanvas.getContext('2d');
-    const cid = cctx.createImageData(G, G);
-    for (let i = 0; i < G*G; i++) {
-      cid.data[i*4] = 255; cid.data[i*4+1] = 255; cid.data[i*4+2] = 255;
-      cid.data[i*4+3] = keep[i] ? maskData[i*4+3] : 0;
-    }
-    cctx.putImageData(cid, 0, 0);
-
-    // تحويل لشعار فضي
-    const silver = makeSilver(cleanCanvas);
-    return silver;
-  } catch { return null; }
-}
-
-// ==================== PROCESS: SYSTEM APPS ====================
-async function processSystemApps(manifest) {
-  console.log(`\n🎯 Processing ${SYS_TARGET} system apps...`);
-  await fs.mkdir(path.join(OUT_DIR, FOLDER_SYS), { recursive: true });
-  const ext = FORMAT;
+// ==================== PROCESS ITEMS ====================
+async function processItems(items, folder, target, manifest, opts = {}) {
+  await fs.mkdir(path.join(OUT_DIR, folder), { recursive: true });
   let done = 0;
+  let fallbackIdx = 0;
 
-  // 1) تطبيقات iTunes
-  for (const [bundleId, name] of Object.entries(APPLE_ITUNES_APPS)) {
-    if (done >= SYS_TARGET) break;
-    const item = await itunesLookupBundle(bundleId);
-    let logo = null;
-    if (item) {
-      logo = await getItunesLogo(item.iconUrl);
-      if (logo) {
-        const res = await saveIcon(logo, FOLDER_SYS, name, ext, manifest,
-          { source: 'itunes', bundleId, genre: 'System' });
-        if (res.ok) {
-          done++;
-          console.log(`  ✓ [${done}/${SYS_TARGET}] ${name} (iTunes)`);
-        }
-      }
+  for (const item of items) {
+    if (done >= target) break;
+
+    let svg = await fetchIconSvg(item.icon);
+    let usedIcon = item.icon;
+
+    // Fallback if specific icon fails
+    if (!svg && opts.useGamepadFallback && fallbackIdx < GAME_FALLBACK_ICONS.length) {
+      const fb = GAME_FALLBACK_ICONS[fallbackIdx++];
+      console.log(`  ⚠️ ${item.name}: ${item.icon} → fallback ${fb}`);
+      svg = await fetchIconSvg(fb);
+      usedIcon = fb;
     }
-    await sleep(400);
+
+    if (!svg) {
+      console.log(`  ✖ Skip ${item.name} (${item.icon} not found)`);
+      continue;
+    }
+
+    const logo = await svgStringToSilver(svg);
+    if (!logo) {
+      console.log(`  ✖ Skip ${item.name} (svg conversion failed)`);
+      continue;
+    }
+
+    const fileName = uniqueFileName(folder, item.name);
+    const outPath = path.join(OUT_DIR, folder, `${fileName}.${FORMAT}`);
+
+    const finalCanvas = renderGlassify(logo);
+    const buf = FORMAT === 'png'
+      ? finalCanvas.toBuffer('image/png')
+      : finalCanvas.toBuffer('image/webp', QUALITY);
+    await fs.writeFile(outPath, buf);
+
+    manifest.push({
+      name: item.name,
+      file: `${folder}/${fileName}.${FORMAT}`,
+      icon: usedIcon,
+      source: usedIcon.split(':')[0]
+    });
+
+    done++;
+    if (done % 10 === 0 || done === target) {
+      console.log(`  ✓ [${folder}] ${done}/${target} — ${item.name}`);
+    }
+
+    await sleep(80);
   }
 
-  // 2) تطبيقات MDI (نظام مدمج)
-  for (const [name, mdiName] of Object.entries(APPLE_MDI_APPS)) {
-    if (done >= SYS_TARGET) break;
-    const logo = await getMdiLogo(mdiName);
-    if (logo) {
-      const res = await saveIcon(logo, FOLDER_SYS, name, ext, manifest,
-        { source: 'mdi', bundleId: `com.apple.${mdiName}`, genre: 'System' });
-      if (res.ok) {
-        done++;
-        console.log(`  ✓ [${done}/${SYS_TARGET}] ${name} (MDI)`);
-      }
-    }
-    await sleep(300);
-  }
-
-  console.log(`✅ System apps: ${done}/${SYS_TARGET}`);
-  return done;
-}
-
-// ==================== PROCESS: GAMES ====================
-async function processGames(manifest) {
-  console.log(`\n🎮 Processing ${GAME_TARGET} games...`);
-  await fs.mkdir(path.join(OUT_DIR, FOLDER_GAME), { recursive: true });
-  const ext = FORMAT;
-  const seenIds = new Set();
-  let done = 0;
-
-  // 1) ألعاب مشهورة بالاسم
-  for (const term of FAMOUS_GAME_TERMS) {
-    if (done >= GAME_TARGET) break;
-    const items = await itunesSearch(term, 'us', 5);
-    if (!items.length) { await sleep(2200); continue; }
-
-    const termLower = term.toLowerCase();
-    const picked = items.find(x => x.name.toLowerCase().includes(termLower)) || items[0];
-    if (!picked || seenIds.has(picked.id)) { await sleep(2200); continue; }
-    seenIds.add(picked.id);
-
-    const logo = await getItunesLogo(picked.iconUrl);
-    if (logo) {
-      const res = await saveIcon(logo, FOLDER_GAME, picked.name, ext, manifest,
-        { source: 'itunes', bundleId: picked.bundleId, genre: picked.genre });
-      if (res.ok) {
-        done++;
-        console.log(`  ✓ [${done}/${GAME_TARGET}] ${picked.name}`);
-      }
-    }
-    await sleep(2200);
-  }
-
-  // 2) استكمال بألعاب من التصنيفات
-  if (done < GAME_TARGET) {
-    console.log(`  ↳ Need ${GAME_TARGET - done} more games via categories...`);
-    for (const country of COUNTRIES) {
-      if (done >= GAME_TARGET) break;
-      for (const term of GAME_GENRE_TERMS) {
-        if (done >= GAME_TARGET) break;
-        const items = await itunesSearch(term, country, 200);
-        for (const item of items) {
-          if (done >= GAME_TARGET) break;
-          if (item.genre !== 'Games') continue;
-          if (seenIds.has(item.id)) continue;
-          seenIds.add(item.id);
-          const logo = await getItunesLogo(item.iconUrl);
-          if (logo) {
-            const res = await saveIcon(logo, FOLDER_GAME, item.name, ext, manifest,
-              { source: 'itunes', bundleId: item.bundleId, genre: item.genre });
-            if (res.ok) {
-              done++;
-              if (done % 10 === 0) console.log(`  ✓ [${done}/${GAME_TARGET}] ${item.name}`);
-            }
-          }
-        }
-        await sleep(2000);
-      }
-    }
-  }
-
-  console.log(`✅ Games: ${done}/${GAME_TARGET}`);
+  console.log(`✅ [${folder}]: ${done}/${target}`);
   return done;
 }
 
@@ -716,14 +608,16 @@ async function makePreview(manifestSubset, outFile) {
   const sample = manifestSubset.slice(0, 100);
   const cols = 10, cell = 140;
   const rows = Math.ceil(sample.length / cols);
-  const canvas = createCanvas(cols*cell, rows*cell);
+  const canvas = createCanvas(cols * cell, rows * cell);
   const ctx = canvas.getContext('2d');
+
   const bg = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
   bg.addColorStop(0, '#1a0b3d');
   bg.addColorStop(0.5, '#132b6b');
   bg.addColorStop(1, '#071133');
   ctx.fillStyle = bg; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const glow = ctx.createRadialGradient(canvas.width*0.3, canvas.height*0.7, 10, canvas.width*0.3, canvas.height*0.7, canvas.width*0.7);
+  const glow = ctx.createRadialGradient(canvas.width * 0.3, canvas.height * 0.7, 10,
+    canvas.width * 0.3, canvas.height * 0.7, canvas.width * 0.7);
   glow.addColorStop(0, 'rgba(56,139,253,0.55)');
   glow.addColorStop(1, 'rgba(56,139,253,0)');
   ctx.fillStyle = glow; ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -731,7 +625,7 @@ async function makePreview(manifestSubset, outFile) {
   for (let i = 0; i < sample.length; i++) {
     try {
       const img = await loadImage(path.join(OUT_DIR, sample[i].file));
-      ctx.drawImage(img, (i%cols)*cell+10, Math.floor(i/cols)*cell+10, cell-20, cell-20);
+      ctx.drawImage(img, (i % cols) * cell + 10, Math.floor(i / cols) * cell + 10, cell - 20, cell - 20);
     } catch {}
   }
   await fs.writeFile(outFile, canvas.toBuffer('image/jpeg', 88));
@@ -752,24 +646,29 @@ async function makeZip() {
     archive.finalize();
   });
   const st = await fs.stat('glassora_200.zip');
-  console.log(`✅ ZIP ready: ${(st.size/1024/1024).toFixed(1)} MB`);
+  console.log(`✅ ZIP ready: ${(st.size / 1024 / 1024).toFixed(1)} MB`);
 }
 
 // ==================== MAIN ====================
 async function main() {
   await fs.mkdir(OUT_DIR, { recursive: true });
-  console.log(`🎯 Glassora v12 — System: ${SYS_TARGET} + Games: ${GAME_TARGET}`);
+  console.log(`🎯 Glassora v13 — System: ${SYS_TARGET} + Games: ${GAME_TARGET}`);
+
+  await initSimpleIcons();
 
   const sysManifest = [];
   const gameManifest = [];
 
-  await processSystemApps(sysManifest);
-  await processGames(gameManifest);
+  console.log(`\n📱 Processing ${SYS_TARGET} system apps (MDI only)...`);
+  await processItems(SYSTEM_APPS, FOLDER_SYS, SYS_TARGET, sysManifest, {});
+
+  console.log(`\n🎮 Processing ${GAME_TARGET} games (Simple Icons + MDI)...`);
+  await processItems(GAMES, FOLDER_GAME, GAME_TARGET, gameManifest, { useGamepadFallback: true });
 
   const allManifest = [...sysManifest, ...gameManifest];
   await fs.writeFile('manifest.json', JSON.stringify({
     generatedAt: new Date().toISOString(),
-    engine: 'Glassora v12',
+    engine: 'Glassora v13',
     counts: { system: sysManifest.length, games: gameManifest.length, total: allManifest.length },
     items: allManifest
   }, null, 2));
@@ -778,7 +677,7 @@ async function main() {
   await makePreview(gameManifest, 'preview_games.jpg');
   await makeZip();
 
-  console.log(`\n🎉 DONE: system=${sysManifest.length}, games=${gameManifest.length}`);
+  console.log(`\n🎉 FINAL: system=${sysManifest.length}, games=${gameManifest.length}`);
 }
 
 main().catch(e => { console.error(e); process.exit(1); });
