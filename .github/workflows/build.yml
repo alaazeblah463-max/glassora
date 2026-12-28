@@ -1,7 +1,20 @@
-name: Build Glassora Icons
+name: Build Glassora (Original Icons)
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: 'Number of apps (100 for test)'
+        required: false
+        default: '100'
+      out_size:
+        description: 'Output icon size in px'
+        required: false
+        default: '1024'
+      format:
+        description: 'Format: png or webp'
+        required: false
+        default: 'png'
 
 jobs:
   build:
@@ -11,22 +24,34 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          python-version: '3.11'
+          node-version: '20'
 
       - name: Install dependencies
-        run: pip install pillow requests numpy
+        run: npm install
 
       - name: Build icons
-        run: python glassora_build.py
         env:
-          TARGET: 30000
+          TARGET: ${{ github.event.inputs.target }}
+          OUT_SIZE: ${{ github.event.inputs.out_size }}
+          FORMAT: ${{ github.event.inputs.format }}
+        run: node build.js
 
       - name: Upload ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: glassora-30k-icons
-          path: glassora_60000.zip
+          name: glassora-100-icons
+          path: |
+            glassora_icons.zip
+            preview.jpg
           retention-days: 30
+
+      - name: Commit preview
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add preview.jpg || true
+          git commit -m "Update preview" || true
+          git push || true
