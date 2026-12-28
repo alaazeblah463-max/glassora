@@ -6,14 +6,14 @@ import path from 'node:path';
 import archiver from 'archiver';
 
 const TARGET   = parseInt(process.env.TARGET   || '30000', 10);
-const FETCH_MULT = parseFloat(process.env.FETCH_MULT || '2.0');
+const FETCH_MULT = parseFloat(process.env.FETCH_MULT || '2.2');
 const OUT_SIZE = parseInt(process.env.OUT_SIZE || '512', 10);
 const FORMAT   = (process.env.FORMAT || 'webp').toLowerCase();
 const QUALITY  = parseInt(process.env.QUALITY  || '85', 10);
-const REQUIRE_REAL_LOGO = process.env.REQUIRE_REAL_LOGO !== '0';
 const OUT_DIR  = 'output';
 const LIB_DIR  = 'logos-apps';
 const S        = 1024;
+const G        = 768;
 
 const TERMS = ['app','game','music','photo','video','chat','social','bank','shop',
   'news','weather','map','travel','fitness','health','food','sport','education',
@@ -122,160 +122,198 @@ async function initLocalLogos() {
   console.log(`📚 logos-apps indexed: ${localLogos.size}`);
 }
 
-/* ===== رمز فئة احتياطي (فقط إذا REQUIRE_REAL_LOGO=0) ===== */
-const GENRE_ICON_NAMES = {
-  'Shopping':'shopping','Social Networking':'account-group','Games':'gamepad-variant',
-  'Music':'music','Photo & Video':'camera','Entertainment':'movie-open','Utilities':'wrench',
-  'Productivity':'briefcase','Finance':'bank','Travel':'map-marker',
-  'Food & Drink':'silverware-fork-knife','Health & Fitness':'heart-pulse','Education':'school',
-  'News':'newspaper','Sports':'basketball','Business':'chart-line','Weather':'weather-partly-cloudy',
-  'Navigation':'navigation','Lifestyle':'home-heart','Books':'book-open-page-variant',
-  'Medical':'medical-bag','Reference':'book-search','Developer Tools':'code-tags',
-  'Graphics & Design':'palette'
-};
-const genreSvgCache = new Map();
-async function getGenreSvgPath(genre) {
-  const iconName = GENRE_ICON_NAMES[genre] || 'shape';
-  if (genreSvgCache.has(iconName)) return genreSvgCache.get(iconName);
-  try {
-    const res = await fetch(`https://api.iconify.design/mdi/${iconName}.svg`, { signal: AbortSignal.timeout(8000) });
-    if (res.ok) {
-      const svg = await res.text();
-      const m = svg.match(/<path[^>]*\sd="([^"]+)"/);
-      if (m) { genreSvgCache.set(iconName, m[1]); return m[1]; }
-    }
-  } catch {}
-  const fb = 'M12 2L2 12l10 10 10-10L12 2zm0 4.5L17.5 12 12 17.5 6.5 12 12 6.5z';
-  genreSvgCache.set(iconName, fb);
-  return fb;
+/* ===== تحويل SVG إلى Canvas بدقة عالية ===== */
+async function svgStringToCanvas(svg) {
+  const cleaned = svg.replace(/<rect[^>]*(width="100%"|width="24"|viewBox)[^>]*>/gi, '');
+  const png = await sharp(Buffer.from(cleaned), { density: 300 })
+    .resize(G, G, { fit: 'contain', background: { r:0,g:0,b:0,alpha:0 } })
+    .png().toBuffer();
+  const img = await loadImage(png);
+  const c = createCanvas(G, G);
+  c.getContext('2d').drawImage(img, 0, 0, G, G);
+  return c;
 }
 
-/* ===== تحويل قناع إلى شعار فضي ===== */
-function makeSilverCanvasFromMask(srcCanvas, opts = {}) {
+/* ===== استخراج ناعم Soft Matte ===== */
+function makeSilverFromMask(srcCanvas, opts = {}) {
   const W = srcCanvas.width, H = srcCanvas.height;
-  const d = srcCanvas.getContext('2d').getImageData(0, 0, W, H).data;
+  const d = srcCanvas.getContext('2d').getImageData(0,0,W,H).data;
 
   let trans = 0;
-  for (let i = 3; i < d.length; i += 4) if (d[i] < 50) trans++;
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 60) trans++;
   const hasAlpha = trans > W * H * 0.02;
 
-  let mask = new Uint8Array(W * H);
+  const mask = new Float32Array(W * H);
+
   if (hasAlpha) {
-    for (let i = 0; i < W * H; i++) mask[i] = d[i*4+3] > 40 ? 1 : 0;
+    for (let i = 0; i < W * H; i++) {
+      const a = d[i*4+3] / 255;
+      mask[i] = a > 0.06 ? Math.min(1, a * 1.15) : 0;
+    }
   } else {
+    // متوسط لون الحواف
     const avg = [0,0,0]; let cnt = 0;
+    const cs = Math.max(8, Math.floor(W * 0.03));
     const take = (x,y) => { const i=(y*W+x)*4; avg[0]+=d[i]; avg[1]+=d[i+1]; avg[2]+=d[i+2]; cnt++; };
-    for (let k = 0; k < 6; k++) for (let t = 0; t < 6; t++) {
+    for (let k=0;k<cs;k+=2) for (let t=0;t<cs;t+=2) {
       take(t,k); take(W-1-t,k); take(t,H-1-k); take(W-1-t,H-1-k);
     }
     avg[0]/=cnt; avg[1]/=cnt; avg[2]/=cnt;
-    const bg = new Uint8Array(W * H);
-    const q = new Int32Array(W * H);
-    let qh = 0, qt = 0;
-    const isBg = i => Math.hypot(d[i*4]-avg[0], d[i*4+1]-avg[1], d[i*4+2]-avg[2]) < 65;
-    const push = i => { if (!bg[i] && isBg(i)) { bg[i]=1; q[qt++]=i; } };
-    for (let x=0;x<W;x++){ push(x); push((H-1)*W+x); }
-    for (let y=0;y<H;y++){ push(y*W); push(y*W+W-1); }
-    while (qh < qt) {
-      const i=q[qh++], x=i%W, y=(i/W)|0;
-      if (x>0) push(i-1); if (x<W-1) push(i+1);
-      if (y>0) push(i-W); if (y<H-1) push(i+W);
+
+    // قياس تشتت الخلفية
+    let spread = 0, sc = 0;
+    for (let k=0;k<cs;k+=2) for (let t=0;t<cs;t+=2) {
+      for (const [x,y] of [[t,k],[W-1-t,k],[t,H-1-k],[W-1-t,H-1-k]]) {
+        const i=(y*W+x)*4;
+        spread += Math.abs(d[i]-avg[0]) + Math.abs(d[i+1]-avg[1]) + Math.abs(d[i+2]-avg[2]);
+        sc++;
+      }
     }
-    for (let i=0;i<W*H;i++) mask[i] = bg[i]?0:1;
+    spread /= sc;
+
+    if (spread < 55) {
+      // خلفية موحّدة: استخراج ناعم بالفرق اللوني + الإضاءة
+      const bgL = 0.299*avg[0] + 0.587*avg[1] + 0.114*avg[2];
+      for (let i = 0; i < W * H; i++) {
+        const r=d[i*4], g=d[i*4+1], b=d[i*4+2];
+        const dist = Math.hypot(r-avg[0], g-avg[1], b-avg[2]);
+        const L = 0.299*r + 0.587*g + 0.114*b;
+        const lumDiff = Math.abs(L - bgL);
+        const score = Math.max((dist - 30) / 95, (lumDiff - 22) / 85);
+        mask[i] = Math.max(0, Math.min(1, score));
+      }
+    } else {
+      // خلفية معقدة (ألعاب/رسومات): استخراج التفاصيل الفاتحة/البارزة عبر التباين المحلي
+      const small = createCanvas(32, 32);
+      small.getContext('2d').drawImage(srcCanvas, 0, 0, 32, 32);
+      const blurred = createCanvas(W, H);
+      const bctx = blurred.getContext('2d');
+      bctx.imageSmoothingEnabled = true;
+      bctx.drawImage(small, 0, 0, W, H);
+      const bd = bctx.getImageData(0,0,W,H).data;
+
+      for (let i = 0; i < W * H; i++) {
+        const r=d[i*4], g=d[i*4+1], b=d[i*4+2];
+        const L = 0.299*r + 0.587*g + 0.114*b;
+        const bL = 0.299*bd[i*4] + 0.587*bd[i*4+1] + 0.114*bd[i*4+2];
+        const mx = Math.max(r,g,b), mn = Math.min(r,g,b);
+        const sat = mx > 0 ? (mx - mn) / mx : 0;
+        const score = Math.max(
+          (L - 140) / 95,
+          (L - bL - 18) / 75,
+          (sat - 0.42) * 1.1
+        );
+        mask[i] = Math.max(0, Math.min(1, score));
+      }
+    }
   }
 
-  let on = 0; for (let i=0;i<W*H;i++) on += mask[i];
-  const ratio = on / (W*H);
-  if (ratio < 0.025 || ratio > 0.55) return null;
+  // إحصاءات
+  let sum = 0;
+  for (let i = 0; i < W * H; i++) sum += mask[i];
+  const ratio = sum / (W * H);
+  if (ratio < 0.012 || ratio > 0.80) return null;
 
-  // رفض الأشكال الصلبة (دائرة/مربع ممتلئ) عند الاستخراج من الأيقونة الأصلية
-  if (opts.rejectSolid) {
-    let minX=W,minY=H,maxX=-1,maxY=-1;
-    for (let y=0;y<H;y++) for (let x=0;x<W;x++) if (mask[y*W+x]) {
-      if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y;
+  // Bounding box
+  let minX=W, minY=H, maxX=-1, maxY=-1;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (mask[y*W+x] > 0.16) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
     }
-    const bw=maxX-minX+1, bh=maxY-minY+1;
-    const fill = on/(bw*bh);
-    if (fill > 0.68) return null;
   }
+  if (maxX < 0) return null;
 
+  const bw = maxX - minX + 1, bh = maxY - minY + 1;
+  const boxFill = sum / (bw * bh);
+  if (opts.rejectSolid && boxFill > 0.80) return null;
+
+  // بناء القناع الأبيض الناعم
   const mCanvas = createCanvas(W, H);
   const mctx = mCanvas.getContext('2d');
-  const id = mctx.createImageData(W, H);
-  for (let i=0;i<W*H;i++) {
-    id.data[i*4]=255; id.data[i*4+1]=255; id.data[i*4+2]=255;
-    id.data[i*4+3]=mask[i]?255:0;
+  const mid = mctx.createImageData(W, H);
+  for (let i = 0; i < W * H; i++) {
+    const a = Math.max(0, Math.min(1, (mask[i] - 0.08) / 0.82));
+    mid.data[i*4] = 255;
+    mid.data[i*4+1] = 255;
+    mid.data[i*4+2] = 255;
+    mid.data[i*4+3] = Math.round(a * 255);
   }
-  mctx.putImageData(id, 0, 0);
+  mctx.putImageData(mid, 0, 0);
 
+  // تدرج فضي + Puff مثل HTML
   const out = createCanvas(W, H);
   const octx = out.getContext('2d');
   octx.drawImage(mCanvas, 0, 0);
   octx.globalCompositeOperation = 'source-in';
-  const grad = octx.createLinearGradient(0,0,0,H);
-  grad.addColorStop(0.00,'#ffffff');
-  grad.addColorStop(0.32,'#f9f9fd');
-  grad.addColorStop(0.68,'#e6e5ee');
-  grad.addColorStop(1.00,'#cac9d4');
+  const grad = octx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0.00, '#ffffff');
+  grad.addColorStop(0.32, '#f9f9fd');
+  grad.addColorStop(0.68, '#e6e5ee');
+  grad.addColorStop(1.00, '#cac9d4');
   octx.fillStyle = grad;
-  octx.fillRect(0,0,W,H);
+  octx.fillRect(0, 0, W, H);
 
   octx.globalCompositeOperation = 'source-atop';
-  const puff = octx.createLinearGradient(0,0,0,H);
-  puff.addColorStop(0.00,'rgba(255,255,255,0.74)');
-  puff.addColorStop(0.26,'rgba(255,255,255,0.14)');
-  puff.addColorStop(0.66,'rgba(0,0,0,0)');
-  puff.addColorStop(1.00,'rgba(20,16,28,0.12)');
+  const puff = octx.createLinearGradient(0, 0, 0, H);
+  puff.addColorStop(0.00, 'rgba(255,255,255,0.72)');
+  puff.addColorStop(0.28, 'rgba(255,255,255,0.12)');
+  puff.addColorStop(0.68, 'rgba(0,0,0,0)');
+  puff.addColorStop(1.00, 'rgba(20,16,28,0.10)');
   octx.fillStyle = puff;
-  octx.fillRect(0,0,W,H);
-  return out;
+  octx.fillRect(0, 0, W, H);
+
+  return trimCanvasToContent(out);
 }
 
 function trimCanvasToContent(canvas) {
   const W = canvas.width, H = canvas.height;
   const d = canvas.getContext('2d').getImageData(0,0,W,H).data;
-  let minX=W,minY=H,maxX=-1,maxY=-1;
+  let minX=W, minY=H, maxX=-1, maxY=-1;
   for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
-    if (d[(y*W+x)*4+3] > 20) {
-      if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y;
+    if (d[(y*W+x)*4+3] > 12) {
+      if (x<minX) minX=x; if (x>maxX) maxX=x;
+      if (y<minY) minY=y; if (y>maxY) maxY=y;
     }
   }
   if (maxX < 0) return canvas;
-  const w = maxX-minX+1, h = maxY-minY+1;
+  const pad = 4;
+  minX = Math.max(0, minX - pad);
+  minY = Math.max(0, minY - pad);
+  maxX = Math.min(W - 1, maxX + pad);
+  maxY = Math.min(H - 1, maxY + pad);
+  const w = maxX - minX + 1, h = maxY - minY + 1;
   const out = createCanvas(w, h);
   out.getContext('2d').drawImage(canvas, minX, minY, w, h, 0, 0, w, h);
   return out;
 }
 
-/* ===== بصمة إدراكية لمنع تكرار الشعارات ===== */
+/* ===== بصمة إدراكية (24×24) ===== */
 function aHash(canvas) {
-  const s = createCanvas(16, 16);
+  const s = createCanvas(24, 24);
   const c = s.getContext('2d');
-  c.drawImage(canvas, 0, 0, 16, 16);
-  const d = c.getImageData(0,0,16,16).data;
-  const vals = new Array(256);
+  c.drawImage(canvas, 0, 0, 24, 24);
+  const d = c.getImageData(0, 0, 24, 24).data;
+  const vals = new Array(24 * 24);
   let sum = 0;
-  for (let i=0;i<256;i++){ vals[i] = d[i*4+3]; sum += vals[i]; }
-  const avg = sum / 256;
+  for (let i = 0; i < vals.length; i++) {
+    const v = (d[i*4]*0.299 + d[i*4+1]*0.587 + d[i*4+2]*0.114) * (d[i*4+3] / 255);
+    vals[i] = v;
+    sum += v;
+  }
+  const avg = sum / vals.length;
   let bits = 0n;
-  for (let i=0;i<256;i++) if (vals[i] > avg) bits |= (1n << BigInt(i));
+  for (let i = 0; i < vals.length; i++) {
+    if (vals[i] > avg) bits |= (1n << BigInt(i));
+  }
   return bits;
 }
-const seenHashes = new Set();
 
-/* ===== تحويل SVG إلى Canvas ===== */
-async function svgStringToCanvas(svg) {
-  const cleaned = svg.replace(/<rect[^>]*(width="100%"|width="24"|viewBox)[^>]*>/gi, '');
-  const png = await sharp(Buffer.from(cleaned), { density: 250 })
-    .resize(512, 512, { fit: 'contain', background: { r:0,g:0,b:0,alpha:0 } })
-    .png().toBuffer();
-  const img = await loadImage(png);
-  const c = createCanvas(512, 512);
-  c.getContext('2d').drawImage(img, 0, 0, 512, 512);
-  return c;
-}
-
-/* ===== الحصول على الشعار الفضي ===== */
+/* ===== الحصول على الشعار ===== */
 async function getSilverLogo(app) {
   const cands = nameCandidates(app.name);
 
@@ -284,19 +322,19 @@ async function getSilverLogo(app) {
     if (simpleMap.has(c)) {
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#fff" d="${simpleMap.get(c)}"/></svg>`;
       const raw = await svgStringToCanvas(svg);
-      const silver = makeSilverCanvasFromMask(raw);
-      if (silver) return { canvas: trimCanvasToContent(silver), source: 'simple' };
+      const silver = makeSilverFromMask(raw);
+      if (silver) return { canvas: silver, source: 'simple' };
     }
   }
 
-  // 2) logos-apps المحلية
+  // 2) logos-apps
   for (const c of cands) {
     if (localLogos.has(c)) {
       try {
         const buf = await fs.readFile(localLogos.get(c));
         const raw = await svgStringToCanvas(buf.toString('utf8'));
-        const silver = makeSilverCanvasFromMask(raw);
-        if (silver) return { canvas: trimCanvasToContent(silver), source: 'local' };
+        const silver = makeSilverFromMask(raw);
+        if (silver) return { canvas: silver, source: 'local' };
       } catch {}
     }
   }
@@ -309,50 +347,32 @@ async function getSilverLogo(app) {
         const svg = await res.text();
         if (svg.includes('<svg')) {
           const raw = await svgStringToCanvas(svg);
-          const silver = makeSilverCanvasFromMask(raw);
-          if (silver) return { canvas: trimCanvasToContent(silver), source: 'cdn' };
+          const silver = makeSilverFromMask(raw);
+          if (silver) return { canvas: silver, source: 'cdn' };
         }
       }
     } catch {}
   }
 
-  // 4) استخراج الشعار من الأيقونة الأصلية (مع رفض الأشكال الصلبة)
+  // 4) استخراج ناعم من الأيقونة الأصلية (للألعاب والتطبيقات غير الموجودة في المكتبات)
   try {
     const res = await fetch(app.iconUrl, { signal: AbortSignal.timeout(12000) });
     if (res.ok) {
       const buf = Buffer.from(await res.arrayBuffer());
       const img = await loadImage(buf);
-      const c = createCanvas(512, 512);
+      const c = createCanvas(G, G);
       const ctx = c.getContext('2d');
       const side = Math.min(img.width, img.height);
-      ctx.drawImage(img, (img.width-side)/2, (img.height-side)/2, side, side, 0, 0, 512, 512);
-      const silver = makeSilverCanvasFromMask(c, { rejectSolid: true });
-      if (silver) {
-        const trimmed = trimCanvasToContent(silver);
-        // بعد الاقتصاص: ارفض إذا كانت المساحة الممتلئة > 60%
-        const td = trimmed.getContext('2d').getImageData(0,0,trimmed.width,trimmed.height).data;
-        let on=0; for (let i=3;i<td.length;i+=4) if (td[i]>40) on++;
-        const fill = on/(trimmed.width*trimmed.height);
-        if (fill <= 0.60) return { canvas: trimmed, source: 'extract' };
-      }
+      ctx.drawImage(img, (img.width-side)/2, (img.height-side)/2, side, side, 0, 0, G, G);
+      const silver = makeSilverFromMask(c, { rejectSolid: true });
+      if (silver) return { canvas: silver, source: 'extract' };
     }
   } catch {}
-
-  // 5) رمز فئة (فقط لو مسموح)
-  if (!REQUIRE_REAL_LOGO) {
-    try {
-      const d = await getGenreSvgPath(app.genre || 'Utilities');
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#fff" d="${d}"/></svg>`;
-      const raw = await svgStringToCanvas(svg);
-      const silver = makeSilverCanvasFromMask(raw);
-      if (silver) return { canvas: trimCanvasToContent(silver), source: 'genre' };
-    } catch {}
-  }
 
   return null;
 }
 
-/* ===== محرك الزجاج ===== */
+/* ===== محرك الزجاج المعتمد ===== */
 let BASE_GLASS = null;
 function buildBaseGlass() {
   const canvas = createCanvas(S, S);
@@ -424,6 +444,7 @@ function buildBaseGlass() {
   return canvas;
 }
 
+/* ===== الرسم مع تكبير وتسميك الشعارات النصية ===== */
 function renderGlassify(logoCanvas) {
   if (!BASE_GLASS) BASE_GLASS = buildBaseGlass();
   const canvas = createCanvas(S, S);
@@ -431,16 +452,42 @@ function renderGlassify(logoCanvas) {
   ctx.drawImage(BASE_GLASS, 0, 0);
 
   if (logoCanvas) {
-    const maxSize = Math.round(S * 0.52);
-    const ratio = logoCanvas.width / logoCanvas.height;
-    let gw, gh;
-    if (ratio >= 1) { gw = maxSize; gh = Math.round(maxSize/ratio); }
-    else { gh = maxSize; gw = Math.round(maxSize*ratio); }
-    const gx = Math.round((S-gw)/2), gy = Math.round((S-gh)/2);
+    const aspect = logoCanvas.width / logoCanvas.height;
+    let maxW, maxH;
+
+    if (aspect >= 2.2)      { maxW = S * 0.70; maxH = S * 0.46; } // wordmark طويل جداً
+    else if (aspect >= 1.45){ maxW = S * 0.64; maxH = S * 0.50; } // wordmark متوسط
+    else if (aspect <= 0.72){ maxW = S * 0.46; maxH = S * 0.60; } // شعار عمودي
+    else                    { maxW = S * 0.54; maxH = S * 0.54; } // مربع/دائري
+
+    let scale = Math.min(maxW / logoCanvas.width, maxH / logoCanvas.height);
+    const maxDim = Math.max(logoCanvas.width, logoCanvas.height) * scale;
+    if (maxDim < S * 0.42) scale *= (S * 0.44) / maxDim;
+
+    const gw = Math.round(logoCanvas.width * scale);
+    const gh = Math.round(logoCanvas.height * scale);
+    const gx = Math.round((S - gw) / 2);
+    const gy = Math.round((S - gh) / 2);
+
+    // ظل ناعم
     ctx.save();
-    ctx.shadowColor='rgba(0,0,0,0.34)'; ctx.shadowBlur=16; ctx.shadowOffsetY=7;
+    ctx.shadowColor = 'rgba(0,0,0,0.34)';
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 7;
     ctx.drawImage(logoCanvas, gx, gy, gw, gh);
     ctx.restore();
+
+    // تسميك الشعارات النصية الرفيعة عبر رسمها بإزاحات صغيرة
+    const isWordmark = aspect > 1.55;
+    if (isWordmark) {
+      const d = Math.max(1, Math.round(S * 0.0018));
+      const offsets = [[-d,0],[d,0],[0,-d],[0,d],[-d,-d],[d,d],[-d,d],[d,-d]];
+      for (const [ox, oy] of offsets) {
+        ctx.drawImage(logoCanvas, gx + ox, gy + oy, gw, gh);
+      }
+    }
+
+    // الشعار نفسه
     ctx.drawImage(logoCanvas, gx, gy, gw, gh);
   }
 
@@ -495,8 +542,9 @@ async function fetchApps(target) {
   return apps;
 }
 
-/* ===== معالجة تطبيق ===== */
+/* ===== المعالجة ===== */
 const seenNames = new Set();
+const seenHashes = new Set();
 
 async function processApp(app) {
   const nameKey = normalize(app.name.split(/[:|\-–—(\[]/)[0]);
@@ -523,7 +571,7 @@ async function processApp(app) {
   return { ok: true, source: logo.source };
 }
 
-async function runPool(items, worker, concurrency = 16) {
+async function runPool(items, worker, concurrency = 8) {
   let next = 0;
   await Promise.all(Array.from({ length: concurrency }, async () => {
     while (true) {
@@ -586,7 +634,7 @@ async function makeZip() {
 async function main() {
   await fs.mkdir(OUT_DIR, { recursive: true });
   const fetchN = Math.min(60000, Math.ceil(TARGET * FETCH_MULT));
-  console.log(`🎯 Target: ${TARGET} | Fetch: ${fetchN} | Out: ${OUT_SIZE}px ${FORMAT.toUpperCase()} | RealLogoOnly: ${REQUIRE_REAL_LOGO}`);
+  console.log(`🎯 Target: ${TARGET} | Fetch: ${fetchN} | Out: ${OUT_SIZE}px ${FORMAT.toUpperCase()} | v6 SoftMatte`);
 
   await initSimpleIcons();
   await initLocalLogos();
@@ -608,10 +656,10 @@ async function main() {
       const el = ((Date.now()-t0)/1000).toFixed(0);
       console.log(`Progress: ${i+1}/${apps.length} | ok=${done} | dupName=${dupName} dupLogo=${dupLogo} noLogo=${noLogo} | ${el}s`);
     }
-  }, 16);
+  }, 8);
 
   console.log(`✅ FINAL: ${done} unique icons (dup-name:${dupName}, dup-logo:${dupLogo}, no-logo:${noLogo})`);
-  if (done < TARGET) console.log(`⚠️ أقل من الهدف (${done}/${TARGET}). زد FETCH_MULT أو أضف بلدان/كلمات.`);
+  if (done < TARGET) console.log(`⚠️ أقل من الهدف (${done}/${TARGET}). زد FETCH_MULT أو استمر بدفعة ثانية.`);
 
   await makePreview();
   await makeZip();
