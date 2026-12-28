@@ -28,7 +28,7 @@ const COUNTRIES = ['us','gb','ca','au','de','fr','it','es','nl','be','ch','at',
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/* ====== Squircle ====== */
+/* ============ Squircle ============ */
 function superellipsePath(ctx, cx, cy, a, b, n = 5, steps = 280) {
   ctx.beginPath();
   for (let i = 0; i <= steps; i++) {
@@ -41,7 +41,7 @@ function superellipsePath(ctx, cx, cy, a, b, n = 5, steps = 280) {
   ctx.closePath();
 }
 
-/* ====== حبيبات الزجاج المصنفر ====== */
+/* ============ Frost noise ============ */
 function createFrostNoise() {
   const nc = createCanvas(256, 256);
   const nctx = nc.getContext('2d');
@@ -50,153 +50,269 @@ function createFrostNoise() {
   for (let i = 0; i < d.length; i += 4) {
     const v = Math.random() > 0.5 ? 255 : 0;
     d[i] = d[i+1] = d[i+2] = v;
-    d[i+3] = Math.floor(Math.random() * 8);
+    d[i+3] = Math.floor(Math.random() * 7);
   }
   nctx.putImageData(img, 0, 0);
   return nc;
 }
 const noiseCanvas = createFrostNoise();
 
-/* ====== استخراج الشعار الرسمي من الأيقونة الأصلية ====== */
-function extractGlyph(iconImg) {
+/* ============ Smart Logo Extractor (no distortion) ============ */
+function extractLogo(iconImg) {
   const W = 512;
   const c = createCanvas(W, W);
   const ctx = c.getContext('2d');
-  // قص مربع من المنتصف
   const side = Math.min(iconImg.width, iconImg.height);
   ctx.drawImage(iconImg,
     (iconImg.width - side) / 2, (iconImg.height - side) / 2, side, side,
     0, 0, W, W);
-
   const imgData = ctx.getImageData(0, 0, W, W);
   const d = imgData.data;
-  const mask = new Uint8Array(W * W);
+  const N = W * W;
 
-  // 1) هل الأيقونة شفافة أصلاً؟
-  let transparentCount = 0;
-  for (let i = 3; i < d.length; i += 4) if (d[i] < 60) transparentCount++;
-  const isTransparent = transparentCount > W * W * 0.03;
+  // 1) شفافية أصلية
+  let transCnt = 0;
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 60) transCnt++;
+  if (transCnt > N * 0.03) {
+    const mask = new Uint8Array(N);
+    for (let i = 0; i < N; i++) mask[i] = d[i * 4 + 3] > 40 ? 1 : 0;
+    return buildColoredGlyph(mask, W);
+  }
 
-  if (isTransparent) {
-    for (let i = 0; i < W * W; i++) mask[i] = d[i * 4 + 3] > 50 ? 1 : 0;
+  // 2) فحص الزوايا (هل الخلفية لون موحّد؟)
+  const cornerPts = [];
+  const cs = 14;
+  for (const [cx, cy] of [[0,0],[W-cs,0],[0,W-cs],[W-cs,W-cs]]) {
+    for (let y = cy; y < cy+cs; y += 2)
+      for (let x = cx; x < cx+cs; x += 2) {
+        const i = (y * W + x) * 4;
+        cornerPts.push([d[i], d[i+1], d[i+2]]);
+      }
+  }
+  const avg = [0,0,0];
+  for (const p of cornerPts) { avg[0]+=p[0]; avg[1]+=p[1]; avg[2]+=p[2]; }
+  avg[0]/=cornerPts.length; avg[1]/=cornerPts.length; avg[2]/=cornerPts.length;
+  let spread = 0;
+  for (const p of cornerPts) spread += Math.abs(p[0]-avg[0])+Math.abs(p[1]-avg[1])+Math.abs(p[2]-avg[2]);
+  spread /= cornerPts.length;
+  const uniformBg = spread < 55;
+
+  let fgMask = new Uint8Array(N);
+
+  if (uniformBg) {
+    // Flood-fill من الحدود لإزالة الخلفية الخارجية فقط (يحافظ على الثقوب الداخلية)
+    const bg = new Uint8Array(N);
+    const q = new Int32Array(N);
+    let qh = 0, qt = 0;
+    const tol = 58;
+    const isBg = i => {
+      const r=d[i*4], g=d[i*4+1], b=d[i*4+2];
+      return Math.hypot(r-avg[0], g-avg[1], b-avg[2]) < tol;
+    };
+    const push = i => { if (!bg[i] && isBg(i)) { bg[i] = 1; q[qt++] = i; } };
+    for (let x = 0; x < W; x++) { push(x); push((W-1)*W + x); }
+    for (let y = 0; y < W; y++) { push(y*W); push(y*W + W-1); }
+    while (qh < qt) {
+      const idx = q[qh++];
+      const x = idx % W, y = (idx / W) | 0;
+      if (x > 0) push(idx - 1);
+      if (x < W - 1) push(idx + 1);
+      if (y > 0) push(idx - W);
+      if (y < W - 1) push(idx + W);
+    }
+    for (let i = 0; i < N; i++) fgMask[i] = bg[i] ? 0 : 1;
   } else {
-    // 2) لون الخلفية من إطار الحواف (10 بكسل)
-    const border = [];
-    const m = 12;
-    for (let x = m; x < W - m; x += 4) {
-      for (let t = 0; t < m; t += 4) {
-        border.push([x, t], [x, W - 1 - t]);
-      }
-    }
-    for (let y = m; y < W - m; y += 4) {
-      for (let t = 0; t < m; t += 4) {
-        border.push([t, y], [W - 1 - t, y]);
-      }
-    }
-    const rs = [], gs = [], bs = [];
-    for (const [x, y] of border) {
-      const i = (y * W + x) * 4;
-      rs.push(d[i]); gs.push(d[i + 1]); bs.push(d[i + 2]);
-    }
-    const median = arr => { arr.sort((a, b) => a - b); return arr[Math.floor(arr.length / 2)]; };
-    const bgR = median(rs), bgG = median(gs), bgB = median(bs);
+    // خلفية ملونة/متدرجة كاملة: استخرج الشعار الفاتح/الأبيض عبر التباين المحلي
+    fgMask = extractLightLocal(d, W);
+  }
 
-    // تشتت الخلفية (هل هي متدرجة/صورة أم لون موحّد؟)
-    let varSum = 0;
-    for (let i = 0; i < rs.length; i++) {
-      varSum += Math.abs(rs[i] - bgR) + Math.abs(gs[i] - bgG) + Math.abs(bs[i] - bgB);
-    }
-    const avgVar = varSum / rs.length;
+  // 3) تحسين: إذا كان الـfg دائرة/شارة ملونة وفيها شعار أبيض بالداخل، استخرج الشعار الداخلي
+  let countFg = 0; for (let i = 0; i < N; i++) countFg += fgMask[i];
+  const ratioFg = countFg / N;
 
-    if (avgVar < 42) {
-      // خلفية موحّدة: استخرج الشعار بالفرق عن لون الخلفية
-      for (let i = 0; i < W * W; i++) {
-        const r = d[i*4], g = d[i*4+1], b = d[i*4+2];
-        const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
-        mask[i] = dist > 55 ? 1 : 0;
-      }
-    } else {
-      // خلفية متدرجة/صورة: استخرج الشعار الأبيض/الفاتح منخفض التشبع
-      for (let i = 0; i < W * W; i++) {
-        const r = d[i*4], g = d[i*4+1], b = d[i*4+2];
-        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-        const isWhiteish = mn > 165 && (mx - mn) < 75;
-        mask[i] = isWhiteish ? 1 : 0;
-      }
+  if (ratioFg > 0.45) {
+    const inner = extractLightInside(d, fgMask, W);
+    let countIn = 0; for (let i = 0; i < N; i++) countIn += inner[i];
+    const ratioIn = countIn / N;
+    if (ratioIn > 0.015 && ratioIn < 0.45 && countIn / Math.max(1, countFg) < 0.65) {
+      fgMask = inner;
     }
   }
 
-  // تنظيف الضجيج (3x3 majority)
-  const clean = new Uint8Array(W * W);
+  // إذا فشل الاستخراج تماماً -> جرب التباين المحلي
+  countFg = 0; for (let i = 0; i < N; i++) countFg += fgMask[i];
+  if (countFg / N < 0.012 || countFg / N > 0.78) {
+    const alt = extractLightLocal(d, W);
+    let altCnt = 0; for (let i = 0; i < N; i++) altCnt += alt[i];
+    const altRatio = altCnt / N;
+    if (altRatio >= 0.015 && altRatio <= 0.65) {
+      fgMask = alt;
+    } else {
+      // Fallback: ميدالية فضية كاملة للأيقونة بدون تشويه
+      return buildSilverMedallion(iconImg);
+    }
+  }
+
+  // 4) تنظيف نقط مفردة دون نحت الخطوط
+  const clean = new Uint8Array(N);
   for (let y = 0; y < W; y++) {
     for (let x = 0; x < W; x++) {
-      let sum = 0, cnt = 0;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const nx = x + dx, ny = y + dy;
-          if (nx >= 0 && nx < W && ny >= 0 && ny < W) {
-            sum += mask[ny * W + nx]; cnt++;
-          }
-        }
+      const i = y * W + x;
+      if (!fgMask[i]) continue;
+      let nb = 0;
+      if (x > 0) nb += fgMask[i-1];
+      if (x < W-1) nb += fgMask[i+1];
+      if (y > 0) nb += fgMask[i-W];
+      if (y < W-1) nb += fgMask[i+W];
+      clean[i] = nb >= 1 ? 1 : 0;
+    }
+  }
+
+  return buildColoredGlyph(clean, W);
+}
+
+function extractLightLocal(d, W) {
+  const N = W * W;
+  // متوسط محلي عبر تصغير 32x32 ثم تكبيره
+  const small = createCanvas(32, 32);
+  const sctx = small.getContext('2d');
+  const tmp = createCanvas(W, W);
+  const tctx = tmp.getContext('2d');
+  const id = tctx.createImageData(W, W);
+  id.data.set(d); tctx.putImageData(id, 0, 0);
+  sctx.imageSmoothingEnabled = true;
+  sctx.drawImage(tmp, 0, 0, 32, 32);
+  const blur = createCanvas(W, W);
+  const bctx = blur.getContext('2d');
+  bctx.imageSmoothingEnabled = true;
+  bctx.drawImage(small, 0, 0, W, W);
+  const bd = bctx.getImageData(0, 0, W, W).data;
+
+  const mask = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    const r=d[i*4], g=d[i*4+1], b=d[i*4+2];
+    const L = 0.299*r + 0.587*g + 0.114*b;
+    const bL = 0.299*bd[i*4] + 0.587*bd[i*4+1] + 0.114*bd[i*4+2];
+    const mx = Math.max(r,g,b), mn = Math.min(r,g,b);
+    const lowSat = (mx - mn) < 75;
+    const isLight = (L > 178 && lowSat) || (L - bL > 32);
+    mask[i] = isLight ? 1 : 0;
+  }
+  return mask;
+}
+
+function extractLightInside(d, fgMask, W) {
+  const N = W * W;
+  const mask = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    if (!fgMask[i]) continue;
+    const r=d[i*4], g=d[i*4+1], b=d[i*4+2];
+    const L = 0.299*r + 0.587*g + 0.114*b;
+    const mx = Math.max(r,g,b), mn = Math.min(r,g,b);
+    const isWhite = L > 168 && (mx - mn) < 85;
+    mask[i] = isWhite ? 1 : 0;
+  }
+  return mask;
+}
+
+function bboxOf(mask, W) {
+  let minX = W, minY = W, maxX = -1, maxY = -1;
+  for (let y = 0; y < W; y++) {
+    for (let x = 0; x < W; x++) {
+      if (mask[y * W + x]) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
       }
-      clean[y * W + x] = (sum / cnt) >= 0.5 ? 1 : 0;
     }
   }
+  if (maxX < 0) return null;
+  return { minX, minY, maxX, maxY, w: maxX - minX + 1, h: maxY - minY + 1 };
+}
 
-  let onCount = 0;
-  for (let i = 0; i < W * W; i++) onCount += clean[i];
-  const ratio = onCount / (W * W);
+function buildColoredGlyph(mask, W) {
+  const bb = bboxOf(mask, W);
+  if (!bb) return buildSilverMedallion(null);
 
-  // إذا فشل الاستخراج (فارغ أو ممتلئ): استخدم الأيقونة كاملة كدرجات فضي
-  let useMask = clean;
-  if (ratio < 0.025 || ratio > 0.70) {
-    useMask = new Uint8Array(W * W);
-    for (let i = 0; i < W * W; i++) {
-      const lum = 0.299*d[i*4] + 0.587*d[i*4+1] + 0.114*d[i*4+2];
-      useMask[i] = lum > 110 ? 1 : 0;
+  // قص حول الشعار فقط
+  const crop = createCanvas(bb.w, bb.h);
+  const cctx = crop.getContext('2d');
+  const id = cctx.createImageData(bb.w, bb.h);
+  for (let y = 0; y < bb.h; y++) {
+    for (let x = 0; x < bb.w; x++) {
+      const src = (y + bb.minY) * W + (x + bb.minX);
+      const dst = (y * bb.w + x) * 4;
+      const on = mask[src];
+      id.data[dst] = 255;
+      id.data[dst+1] = 255;
+      id.data[dst+2] = 255;
+      id.data[dst+3] = on ? 255 : 0;
     }
   }
+  cctx.putImageData(id, 0, 0);
 
-  // بناء قناع أبيض شفاف
-  const maskCanvas = createCanvas(W, W);
-  const mctx = maskCanvas.getContext('2d');
-  const outImg = mctx.createImageData(W, W);
-  for (let i = 0; i < W * W; i++) {
-    outImg.data[i*4] = 255;
-    outImg.data[i*4+1] = 255;
-    outImg.data[i*4+2] = 255;
-    outImg.data[i*4+3] = useMask[i] ? 255 : 0;
-  }
-  mctx.putImageData(outImg, 0, 0);
-
-  // تلوين القناع بتدرج الفضي (نفس ألوان الصورة الثانية)
-  const silverCanvas = createCanvas(W, W);
-  const sctx = silverCanvas.getContext('2d');
-  sctx.drawImage(maskCanvas, 0, 0);
-  sctx.globalCompositeOperation = 'source-in';
-  const grad = sctx.createLinearGradient(0, 0, 0, W);
+  // تلوين فضي + Puff مثل HTML
+  const colored = createCanvas(bb.w, bb.h);
+  const colCtx = colored.getContext('2d');
+  colCtx.drawImage(crop, 0, 0);
+  colCtx.globalCompositeOperation = 'source-in';
+  const grad = colCtx.createLinearGradient(0, 0, 0, bb.h);
   grad.addColorStop(0.00, '#ffffff');
   grad.addColorStop(0.32, '#f9f9fd');
   grad.addColorStop(0.68, '#e6e5ee');
   grad.addColorStop(1.00, '#cac9d4');
-  sctx.fillStyle = grad;
-  sctx.fillRect(0, 0, W, W);
+  colCtx.fillStyle = grad;
+  colCtx.fillRect(0, 0, bb.w, bb.h);
 
-  // إضافة بروز داخلي (Puff/Emboss) خفيف
-  sctx.globalCompositeOperation = 'source-atop';
-  const puff = sctx.createLinearGradient(0, 0, 0, W);
-  puff.addColorStop(0.00, 'rgba(255,255,255,0.65)');
-  puff.addColorStop(0.28, 'rgba(255,255,255,0.12)');
-  puff.addColorStop(0.68, 'rgba(0,0,0,0)');
-  puff.addColorStop(1.00, 'rgba(20,16,28,0.14)');
-  sctx.fillStyle = puff;
-  sctx.fillRect(0, 0, W, W);
+  colCtx.globalCompositeOperation = 'source-atop';
+  const puff = colCtx.createLinearGradient(0, 0, 0, bb.h);
+  puff.addColorStop(0.00, 'rgba(255, 255, 255, 0.74)');
+  puff.addColorStop(0.26, 'rgba(255, 255, 255, 0.14)');
+  puff.addColorStop(0.66, 'rgba(0, 0, 0, 0)');
+  puff.addColorStop(1.00, 'rgba(20, 16, 28, 0.12)');
+  colCtx.fillStyle = puff;
+  colCtx.fillRect(0, 0, bb.w, bb.h);
 
-  return silverCanvas;
+  return colored;
 }
 
-/* ====== رسم حاوية الزجاج الدخاني الفاتح + الشعار ====== */
-function renderGlass(silverGlyph) {
+function buildSilverMedallion(iconImg) {
+  if (!iconImg) return null;
+  const M = 512;
+  const c = createCanvas(M, M);
+  const ctx = c.getContext('2d');
+  const side = Math.min(iconImg.width, iconImg.height);
+  ctx.drawImage(iconImg,
+    (iconImg.width - side) / 2, (iconImg.height - side) / 2, side, side,
+    0, 0, M, M);
+  const id = ctx.getImageData(0, 0, M, M);
+  const d = id.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const L = 0.299*d[i] + 0.587*d[i+1] + 0.114*d[i+2];
+    const s = Math.max(45, Math.min(255, (L - 128) * 1.12 + 175));
+    d[i] = Math.min(255, s + 4);
+    d[i+1] = Math.min(255, s + 2);
+    d[i+2] = s;
+  }
+  ctx.putImageData(id, 0, 0);
+  // قص مربع مستدير
+  const out = createCanvas(M, M);
+  const octx = out.getContext('2d');
+  const r = M * 0.225;
+  octx.beginPath();
+  octx.moveTo(r,0); octx.lineTo(M-r,0); octx.quadraticCurveTo(M,0,M,r);
+  octx.lineTo(M,M-r); octx.quadraticCurveTo(M,M,M-r,M);
+  octx.lineTo(r,M); octx.quadraticCurveTo(0,M,0,M-r);
+  octx.lineTo(0,r); octx.quadraticCurveTo(0,0,r,0);
+  octx.closePath();
+  octx.clip();
+  octx.drawImage(c, 0, 0);
+  return out;
+}
+
+/* ============ Glass Engine (EXACT HTML Less Gray) ============ */
+function renderSubtleGlass(glyphCanvas) {
   const canvas = createCanvas(S, S);
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, S, S);
@@ -204,54 +320,46 @@ function renderGlass(silverGlyph) {
   const cx = S / 2, cy = S / 2;
   const a = 460, b = 460, n = 5;
 
-  // 1) ظل خارجي خفيف فقط خارج الحاوية (رسم في طبقة خلفية مع استبعاد الداخل)
-  const shadowLayer = createCanvas(S, S);
-  const shCtx = shadowLayer.getContext('2d');
-  shCtx.save();
-  shCtx.shadowColor = 'rgba(0,0,0,0.32)';
-  shCtx.shadowBlur = 24;
-  shCtx.shadowOffsetY = 10;
-  superellipsePath(shCtx, cx, cy, a, b, n);
-  shCtx.fillStyle = 'rgba(0,0,0,0.35)';
-  shCtx.fill();
-  shCtx.restore();
-  // اقتطع داخل الحاوية من طبقة الظل حتى لا يسود الزجاج الشفاف
-  shCtx.globalCompositeOperation = 'destination-out';
-  superellipsePath(shCtx, cx, cy, a - 2, b - 2, n);
-  shCtx.fillStyle = '#000';
-  shCtx.fill();
-  ctx.drawImage(shadowLayer, 0, 0);
+  // 1) ظل خارجي خفيف
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.22)';
+  ctx.shadowBlur = 20;
+  ctx.shadowOffsetY = 8;
+  superellipsePath(ctx, cx, cy, a, b, n);
+  ctx.fillStyle = 'rgba(120, 114, 128, 0.06)';
+  ctx.fill();
+  ctx.restore();
 
   // 2) قص الحاوية
   ctx.save();
   superellipsePath(ctx, cx, cy, a, b, n);
   ctx.clip();
 
-  // أ) جسم زجاج دخاني فضي فاتح وشفاف (مطابق للصورة الثانية)
+  // أ) غشاء زجاجي فاتح شفاف (نفس أرقام HTML المعتمد)
   const body = ctx.createLinearGradient(cx, cy - b, cx, cy + b);
-  body.addColorStop(0.00, 'rgba(210, 206, 218, 0.56)');
-  body.addColorStop(0.22, 'rgba(175, 171, 185, 0.44)');
-  body.addColorStop(0.52, 'rgba(132, 128, 142, 0.36)');
-  body.addColorStop(0.80, 'rgba(108, 104, 118, 0.42)');
-  body.addColorStop(1.00, 'rgba(182, 178, 192, 0.50)');
+  body.addColorStop(0.00, 'rgba(235, 233, 244, 0.22)');
+  body.addColorStop(0.25, 'rgba(205, 202, 216, 0.14)');
+  body.addColorStop(0.55, 'rgba(175, 172, 188, 0.09)');
+  body.addColorStop(0.82, 'rgba(155, 152, 168, 0.11)');
+  body.addColorStop(1.00, 'rgba(225, 223, 236, 0.18)');
   ctx.fillStyle = body;
   ctx.fillRect(0, 0, S, S);
 
   // ب) إضاءة علوية خطية
-  const topMist = ctx.createLinearGradient(cx, cy - b, cx, cy + b * 0.18);
-  topMist.addColorStop(0.00, 'rgba(255, 255, 255, 0.28)');
-  topMist.addColorStop(0.38, 'rgba(255, 255, 255, 0.08)');
+  const topMist = ctx.createLinearGradient(cx, cy - b, cx, cy + b * 0.16);
+  topMist.addColorStop(0.00, 'rgba(255, 255, 255, 0.16)');
+  topMist.addColorStop(0.36, 'rgba(255, 255, 255, 0.04)');
   topMist.addColorStop(1.00, 'rgba(255, 255, 255, 0)');
   ctx.fillStyle = topMist;
   ctx.fillRect(0, 0, S, S);
 
-  // ج) عمق سفلي + ارتداد ضوء سفلي
-  const botShade = ctx.createLinearGradient(cx, cy + b * 0.45, cx, cy + b);
-  botShade.addColorStop(0.00, 'rgba(18, 14, 24, 0)');
-  botShade.addColorStop(0.82, 'rgba(18, 14, 24, 0.10)');
-  botShade.addColorStop(1.00, 'rgba(255, 255, 255, 0.20)');
+  // ج) عمق سفلي
+  const botShade = ctx.createLinearGradient(cx, cy + b * 0.50, cx, cy + b);
+  botShade.addColorStop(0.00, 'rgba(20, 16, 28, 0)');
+  botShade.addColorStop(0.85, 'rgba(20, 16, 28, 0.03)');
+  botShade.addColorStop(1.00, 'rgba(255, 255, 255, 0.14)');
   ctx.fillStyle = botShade;
-  ctx.fillRect(0, cy + b * 0.45, S, b * 0.55);
+  ctx.fillRect(0, cy + b * 0.50, S, b * 0.50);
 
   // د) حبيبات مصنفر
   ctx.save();
@@ -265,19 +373,19 @@ function renderGlass(silverGlyph) {
   ctx.save();
   superellipsePath(ctx, cx, cy, a - 14, b - 14, n);
   const groove = ctx.createLinearGradient(cx - a, cy - b, cx + a, cy + b);
-  groove.addColorStop(0.00, 'rgba(0, 0, 0, 0.04)');
-  groove.addColorStop(0.45, 'rgba(0, 0, 0, 0.12)');
-  groove.addColorStop(1.00, 'rgba(0, 0, 0, 0.20)');
+  groove.addColorStop(0.00, 'rgba(0, 0, 0, 0.03)');
+  groove.addColorStop(0.45, 'rgba(0, 0, 0, 0.10)');
+  groove.addColorStop(1.00, 'rgba(0, 0, 0, 0.18)');
   ctx.strokeStyle = groove; ctx.lineWidth = 8; ctx.stroke();
   ctx.restore();
 
   ctx.save();
   superellipsePath(ctx, cx, cy, a - 20, b - 20, n);
   const innerLight = ctx.createLinearGradient(cx - a, cy - b, cx + a, cy + b);
-  innerLight.addColorStop(0.00, 'rgba(255, 255, 255, 0.68)');
-  innerLight.addColorStop(0.32, 'rgba(255, 255, 255, 0.18)');
+  innerLight.addColorStop(0.00, 'rgba(255, 255, 255, 0.64)');
+  innerLight.addColorStop(0.32, 'rgba(255, 255, 255, 0.16)');
   innerLight.addColorStop(0.65, 'rgba(255, 255, 255, 0.04)');
-  innerLight.addColorStop(1.00, 'rgba(255, 255, 255, 0.20)');
+  innerLight.addColorStop(1.00, 'rgba(255, 255, 255, 0.18)');
   ctx.strokeStyle = innerLight; ctx.lineWidth = 4; ctx.stroke();
   ctx.restore();
 
@@ -286,31 +394,38 @@ function renderGlass(silverGlyph) {
   // 3) الحافة الخارجية الشعرية
   superellipsePath(ctx, cx, cy, a - 2, b - 2, n);
   const outerRim = ctx.createLinearGradient(cx - a, cy - b, cx + a, cy + b);
-  outerRim.addColorStop(0.00, 'rgba(255, 255, 255, 0.90)');
-  outerRim.addColorStop(0.30, 'rgba(248, 246, 255, 0.46)');
-  outerRim.addColorStop(0.65, 'rgba(225, 223, 235, 0.24)');
-  outerRim.addColorStop(1.00, 'rgba(255, 255, 255, 0.54)');
+  outerRim.addColorStop(0.00, 'rgba(255, 255, 255, 0.86)');
+  outerRim.addColorStop(0.30, 'rgba(248, 246, 255, 0.42)');
+  outerRim.addColorStop(0.65, 'rgba(225, 223, 235, 0.22)');
+  outerRim.addColorStop(1.00, 'rgba(255, 255, 255, 0.50)');
   ctx.strokeStyle = outerRim; ctx.lineWidth = 3.5; ctx.stroke();
 
-  // 4) الشعار الفضي البارز في المنتصف (بدون أي مربع أسود!)
-  if (silverGlyph) {
-    const glyphSize = Math.round(S * 0.54);
-    const gx = Math.round((S - glyphSize) / 2);
-    const gy = Math.round((S - glyphSize) / 2);
+  // 4) الشعار الفضي في المنتصف
+  if (glyphCanvas) {
+    const maxSize = Math.round(S * 0.54);
+    const ratio = glyphCanvas.width / glyphCanvas.height;
+    let gw, gh;
+    if (ratio >= 1) { gw = maxSize; gh = Math.round(maxSize / ratio); }
+    else { gh = maxSize; gw = Math.round(maxSize * ratio); }
 
-    // ظل ناعم يتبع شكل الشعار فقط
+    // إذا كانت ميدالية (قريبة مربع) اجعلها 0.56
+    if (glyphCanvas.width === glyphCanvas.height) { gw = gh = Math.round(S * 0.56); }
+
+    const gx = Math.round((S - gw) / 2);
+    const gy = Math.round((S - gh) / 2);
+
+    // ظل مثل HTML
     ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.40)';
-    ctx.shadowBlur = 18;
-    ctx.shadowOffsetY = 8;
-    ctx.drawImage(silverGlyph, gx, gy, glyphSize, glyphSize);
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.36)';
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 7;
+    ctx.drawImage(glyphCanvas, gx, gy, gw, gh);
     ctx.restore();
 
-    // الشعار نفسه
-    ctx.drawImage(silverGlyph, gx, gy, glyphSize, glyphSize);
+    ctx.drawImage(glyphCanvas, gx, gy, gw, gh);
   }
 
-  // تصغير نهائي ناعم
+  // تصغير ناعم
   const out = createCanvas(OUT_SIZE, OUT_SIZE);
   const octx = out.getContext('2d');
   octx.imageSmoothingEnabled = true;
@@ -319,7 +434,7 @@ function renderGlass(silverGlyph) {
   return out;
 }
 
-/* ====== جلب التطبيقات من iTunes ====== */
+/* ============ iTunes Fetch ============ */
 function pickIconUrl(a) {
   const base = a.artworkUrl512 || a.artworkUrl100;
   if (!base) return null;
@@ -372,8 +487,8 @@ async function processApp(app) {
   }
   if (!img) return { ok: false };
 
-  const glyph = extractGlyph(img);
-  const canvas = renderGlass(glyph);
+  const glyph = extractLogo(img) || buildSilverMedallion(img);
+  const canvas = renderSubtleGlass(glyph);
   const safe = String(app.id).replace(/[^\w.-]/g, '_');
   const ext = FORMAT === 'png' ? 'png' : 'webp';
   const buf = FORMAT === 'png'
@@ -394,22 +509,25 @@ async function runPool(items, worker, concurrency = 6) {
   }));
 }
 
-/* ====== المعاينة بخلفية مطابقة للصورة الثانية ====== */
 async function makePreview() {
-  const files = (await fs.readdir(OUT_DIR)).filter(f => /\.(png|webp)$/i.test(f)).slice(0, 60);
+  const files = (await fs.readdir(OUT_DIR)).filter(f => /\.(png|webp)$/i.test(f)).slice(0, 64);
   if (!files.length) return;
   const cols = 8, cell = 140;
   const rows = Math.ceil(files.length / cols);
   const canvas = createCanvas(cols * cell, rows * cell);
   const ctx = canvas.getContext('2d');
-
-  // خلفية مطابقة لـ phone-box في HTML
-  ctx.fillStyle = '#1a1218';
+  // خلفية مطابقة لـ phone-box
+  ctx.fillStyle = '#0c080c';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const g1 = ctx.createRadialGradient(canvas.width * 0.7, canvas.height * 0.08, 10, canvas.width * 0.7, canvas.height * 0.08, canvas.width * 0.7);
+  const g1 = ctx.createRadialGradient(canvas.width * 0.7, canvas.height * 0.1, 10, canvas.width * 0.7, canvas.height * 0.1, canvas.width * 0.7);
   g1.addColorStop(0, 'rgba(88, 56, 69, 0.95)');
   g1.addColorStop(1, 'rgba(88, 56, 69, 0)');
   ctx.fillStyle = g1;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const g2 = ctx.createRadialGradient(canvas.width * 0.2, canvas.height * 0.8, 10, canvas.width * 0.2, canvas.height * 0.8, canvas.width * 0.6);
+  g2.addColorStop(0, 'rgba(58, 37, 48, 0.85)');
+  g2.addColorStop(1, 'rgba(58, 37, 48, 0)');
+  ctx.fillStyle = g2;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   for (let i = 0; i < files.length; i++) {
@@ -441,7 +559,6 @@ async function makeZip() {
 async function main() {
   await fs.mkdir(OUT_DIR, { recursive: true });
   console.log(`🎯 Target: ${TARGET} | Out: ${OUT_SIZE}px ${FORMAT.toUpperCase()}`);
-
   console.log('📥 Fetching apps from iTunes...');
   const apps = await fetchApps(TARGET);
   await fs.writeFile('apps.json', JSON.stringify(apps, null, 2));
