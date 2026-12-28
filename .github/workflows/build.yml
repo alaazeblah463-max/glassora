@@ -1,4 +1,4 @@
-name: Build Glassora 30k Icons (Unique)
+name: Build Glassora (100 apps + 100 games)
 
 on:
   push:
@@ -26,29 +26,29 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Build 30,000 unique icons
+      - name: Build 100 apps + 100 games
         env:
-          TARGET: '30000'
-          FETCH_MULT: '2.0'
-          OUT_SIZE: '512'
-          FORMAT: 'webp'
-          QUALITY: '85'
-          REQUIRE_REAL_LOGO: '1'
+          APP_TARGET: '100'
+          GAME_TARGET: '100'
+          OUT_SIZE: '1024'
+          FORMAT: 'png'
+          QUALITY: '90'
         run: node build.js
 
       - name: Upload ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: glassora-30k-icons
+          name: glassora-200-icons
           path: |
             glassora_icons.zip
-            preview.jpg
+            preview_apps.jpg
+            preview_games.jpg
           retention-days: 30
 
-      - name: Commit preview
+      - name: Commit previews
         run: |
           git config user.name github-actions
           git config user.email github-actions@github.com
-          git add preview.jpg || true
-          git commit -m "Update preview" || true
+          git add preview_apps.jpg preview_games.jpg || true
+          git commit -m "Update previews" || true
           git push || true
