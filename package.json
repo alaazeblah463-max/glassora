@@ -1,6 +1,6 @@
 {
-  "name": "glassora-engine",
-  "version": "9.0.0",
+  "name": "glassora-apple-full",
+  "version": "11.0.0",
   "type": "module",
   "dependencies": {
     "@napi-rs/canvas": "^0.1.65",
