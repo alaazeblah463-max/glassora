@@ -1,0 +1,9 @@
+{
+  "name": "glassora-engine",
+  "version": "1.0.0",
+  "type": "module",
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.65",
+    "archiver": "^7.0.1"
+  }
+}
