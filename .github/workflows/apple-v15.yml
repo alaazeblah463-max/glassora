@@ -1,0 +1,48 @@
+name: GLASSORA V15 - Apple Clear Glass
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_target:
+        description: "Number of App Store apps (test: 20)"
+        required: true
+        default: "20"
+      game_target:
+        description: "Number of App Store games (test: 20)"
+        required: true
+        default: "20"
+      country:
+        description: "Apple storefront country code"
+        required: true
+        default: "us"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - name: Install dependencies
+        run: npm install
+      - name: Build Apple icons
+        env:
+          APP_TARGET: ${{ inputs.app_target }}
+          GAME_TARGET: ${{ inputs.game_target }}
+          COUNTRY: ${{ inputs.country }}
+          OUT_SIZE: "512"
+        run: node apple_v15.js
+      - name: Upload result
+        uses: actions/upload-artifact@v4
+        with:
+          name: glassora-apple-v15
+          path: |
+            glassora_apple_v15.zip
+            manifest.json
+            glassora_v15_output/previews/*.jpg
+          retention-days: 30
