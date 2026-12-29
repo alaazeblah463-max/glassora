@@ -1,14 +1,16 @@
-name: Build Glassora (100 system + 100 games)
+
+name: Build GLASSORA Apple 400 Icons
 
 on:
+  workflow_dispatch:
   push:
     branches: [ main ]
-  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 180
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -21,30 +23,22 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Build 100 system + 100 games
+      - name: Collect and render 200 Apple apps + 200 Apple games
         env:
-          SYS_TARGET: '100'
-          GAME_TARGET: '100'
-          OUT_SIZE: '1024'
-          FORMAT: 'png'
-          QUALITY: '90'
-        run: node build.js
+          APP_TARGET: '200'
+          GAME_TARGET: '200'
+          OUT_SIZE: '512'
+          COUNTRY: 'us'
+        run: node apple_api_build.js
 
-      - name: Upload ZIP
+      - name: Upload generated icons and reports
         uses: actions/upload-artifact@v4
         with:
-          name: glassora-200-icons
+          name: glassora-400-apple-icons
           path: |
-            glassora_200.zip
-            preview_system.jpg
-            preview_games.jpg
+            glassora_400_apple_icons.zip
+            previews/apple_apps.jpg
+            previews/apple_games.jpg
             manifest.json
+          if-no-files-found: error
           retention-days: 30
-
-      - name: Commit previews
-        run: |
-          git config user.name github-actions
-          git config user.email github-actions@github.com
-          git add preview_system.jpg preview_games.jpg manifest.json || true
-          git commit -m "Update previews v13" || true
-          git push || true
