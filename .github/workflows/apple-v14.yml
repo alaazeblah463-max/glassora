@@ -1,0 +1,55 @@
+name: GLASSORA ENGINE V14 - Apple Icons Only
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_target:
+        description: 'Number of Apple App Store apps'
+        required: true
+        default: '200'
+      game_target:
+        description: 'Number of Apple App Store games'
+        required: true
+        default: '200'
+      country:
+        description: 'Apple storefront country code'
+        required: true
+        default: 'us'
+
+permissions:
+  contents: read
+
+jobs:
+  build-apple-icons:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install project dependencies
+        run: npm install
+
+      - name: Build Apple apps and games with GLASSORA V14
+        env:
+          APP_TARGET: ${{ inputs.app_target }}
+          GAME_TARGET: ${{ inputs.game_target }}
+          COUNTRY: ${{ inputs.country }}
+          OUT_SIZE: '512'
+        run: node apple_v14.js
+
+      - name: Upload GLASSORA V14 results
+        uses: actions/upload-artifact@v4
+        with:
+          name: glassora-apple-v14-${{ github.run_number }}
+          path: |
+            glassora_apple_v14.zip
+            manifest.json
+            glassora_v14_output/previews/*.jpg
+          if-no-files-found: error
+          retention-days: 30
