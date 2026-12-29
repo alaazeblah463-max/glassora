@@ -1,48 +1,46 @@
-name: GLASSORA V15 - Apple Clear Glass
+
+name: GLASSORA V15 - Apple Icons
 
 on:
   workflow_dispatch:
-    inputs:
-      app_target:
-        description: "Number of App Store apps (test: 20)"
-        required: true
-        default: "20"
-      game_target:
-        description: "Number of App Store games (test: 20)"
-        required: true
-        default: "20"
-      country:
-        description: "Apple storefront country code"
-        required: true
-        default: "us"
+  push:
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 350
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Setup Node
+
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
-          cache: "npm"
+          node-version: '22'
+
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
+
       - name: Build Apple icons
         env:
-          APP_TARGET: ${{ inputs.app_target }}
-          GAME_TARGET: ${{ inputs.game_target }}
-          COUNTRY: ${{ inputs.country }}
-          OUT_SIZE: "512"
+          APP_TARGET: '20'
+          GAME_TARGET: '20'
+          OUT_SIZE: '1024'
+          FORMAT: 'png'
+          QUALITY: '95'
         run: node apple_v15.js
-      - name: Upload result
+
+      - name: Upload results
         uses: actions/upload-artifact@v4
         with:
-          name: glassora-apple-v15
+          name: GLASSORA-V15-Apple-Test
           path: |
-            glassora_apple_v15.zip
+            *.zip
+            *.jpg
+            *.png
             manifest.json
-            glassora_v15_output/previews/*.jpg
+          if-no-files-found: error
           retention-days: 30
