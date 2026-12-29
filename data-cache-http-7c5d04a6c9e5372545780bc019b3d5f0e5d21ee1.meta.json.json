@@ -1,9 +1,0 @@
-{
- "url": "https://codeload.github.com/f-droid/fdroiddata/tar.gz/refs/heads/master",
- "status": 200,
- "etag": "\"2f1eb333d464f4849ce0b0730af3f5fb68d9be8029a2d7b6df3d19b868bd882f\"",
- "last_modified": null,
- "content_type": "application/x-gzip",
- "fetched_at": "2026-12-29T11:43:00Z",
- "bytes": 57403678
-}
