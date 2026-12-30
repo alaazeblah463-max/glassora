@@ -1,6 +1,6 @@
 {
-  "name": "glassora-v13",
-  "version": "13.0.0",
+  "name": "glassora-v14",
+  "version": "14.0.0",
   "type": "module",
   "dependencies": {
     "@napi-rs/canvas": "^0.1.65",
