@@ -137,7 +137,8 @@ def render_glassora(icon_bytes, size=256):
     # Soft contact shadow gives the logo slight depth without a hard badge.
     shadow = Image.new('RGBA', (size, size), (0,0,0,0))
     sh = Image.new('RGBA', glyph.size, (0,0,0,115))
-    shadow.alpha_composite(sh, (gx, gy), glyph.getchannel('A'))
+    sh.putalpha(glyph.getchannel('A').point(lambda value: int(value * 0.45)))
+    shadow.alpha_composite(sh, (gx, gy))
     shadow = shadow.filter(ImageFilter.GaussianBlur(max(1, size//90)))
     result = Image.alpha_composite(glass, shadow)
 
