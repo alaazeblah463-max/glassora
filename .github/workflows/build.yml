@@ -1,20 +1,9 @@
-name: Build Glassora (Selectable icon counts)
+name: Build Glassora v14 (100 system + 200 games)
 
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
-    inputs:
-      system_count:
-        description: 'Number of system app icons (0-100)'
-        required: true
-        default: '100'
-        type: number
-      game_count:
-        description: 'Number of game icons (0-100)'
-        required: true
-        default: '100'
-        type: number
 
 jobs:
   build:
@@ -32,22 +21,10 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Validate selected counts
+      - name: Build 100 system + 200 games
         env:
-          SYS_TARGET: ${{ github.event.inputs.system_count || '100' }}
-          GAME_TARGET: ${{ github.event.inputs.game_count || '100' }}
-        run: |
-          for value in "$SYS_TARGET" "$GAME_TARGET"; do
-            if ! [[ "$value" =~ ^[0-9]+$ ]] || [ "$value" -gt 100 ]; then
-              echo "Counts must be whole numbers between 0 and 100."
-              exit 1
-            fi
-          done
-
-      - name: Build selected icons
-        env:
-          SYS_TARGET: ${{ github.event.inputs.system_count || '100' }}
-          GAME_TARGET: ${{ github.event.inputs.game_count || '100' }}
+          SYS_TARGET: '100'
+          GAME_TARGET: '200'
           OUT_SIZE: '1024'
           FORMAT: 'png'
           QUALITY: '90'
@@ -56,9 +33,9 @@ jobs:
       - name: Upload ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: glassora-${{ github.event.inputs.system_count || '100' }}-system-${{ github.event.inputs.game_count || '100' }}-games
+          name: glassora-300-icons
           path: |
-            glassora_200.zip
+            glassora_300.zip
             preview_system.jpg
             preview_games.jpg
             manifest.json
@@ -69,5 +46,5 @@ jobs:
           git config user.name github-actions
           git config user.email github-actions@github.com
           git add preview_system.jpg preview_games.jpg manifest.json || true
-          git commit -m "Update previews v13" || true
+          git commit -m "Update previews v14" || true
           git push || true
