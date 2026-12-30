@@ -738,6 +738,145 @@ async function findOfficialBrandSvg(name) {
   return null;
 }
 
+async function searchGoogleLogoImages(name) {
+  const apiKey = process.env.SERPAPI_KEY;
+  if (!apiKey) return [];
+  const queries = [
+    '"' + name + '" official logo transparent png',
+    'site:pinterest.com "' + name + '" logo transparent'
+  ];
+  const candidates = [];
+  for (const q of queries) {
+    try {
+      const url = new URL('https://serpapi.com/search.json');
+      url.search = new URLSearchParams({
+        engine: 'google_images', q, api_key: apiKey, ijn: '0'
+      }).toString();
+      const response = await fetch(url, { signal: AbortSignal.timeout(25000) });
+      if (!response.ok) continue;
+      const data = await response.json();
+      for (const row of data.images_results || []) {
+        const imageUrl = row.original || row.thumbnail;
+        if (!imageUrl || !/^https?:\/\//i.test(imageUrl)) continue;
+        candidates.push({
+          imageUrl,
+          title: row.title || '',
+          source: row.source || '',
+          link: row.link || '',
+          query: q
+        });
+      }
+      if (candidates.length >= 12) break;
+    } catch (error) {
+      console.warn('  image search failed: ' + error.message);
+    }
+  }
+  return [...new Map(candidates.map(x => [x.imageUrl, x])).values()].slice(0, 12);
+}
+
+async function scoreLogoCandidate(candidate) {
+  try {
+    const response = await fetch(candidate.imageUrl, { signal: AbortSignal.timeout(18000) });
+    if (!response.ok) return null;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > 8 * 1024 * 1024) return null;
+    const meta = await sharp(bytes, { failOn: 'none' }).metadata();
+    if (!meta.width || !meta.height || meta.width < 96 || meta.height < 96) return null;
+    const ratio = meta.width / meta.height;
+    if (ratio < 0.45 || ratio > 2.2) return null;
+    const { data, info } = await sharp(bytes, { failOn: 'none' })
+      .resize(96, 96, { fit: 'contain', background: { r: 255, g: 255, b: 255, alpha: 0 } })
+      .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const w = info.width, h = info.height;
+    let transparent = 0, edgeSamples = 0, edgeMean = [0,0,0], edgeVar = 0;
+    const edge = [];
+    for (let y=0; y<h; y++) for (let x=0; x<w; x++) {
+      const i=(y*w+x)*4;
+      if (data[i+3] < 245) transparent++;
+      if (x<5 || y<5 || x>=w-5 || y>=h-5) {
+        edge.push([data[i],data[i+1],data[i+2],data[i+3]]);
+        edgeSamples++;
+      }
+    }
+    for (const p of edge) for(let k=0;k<3;k++) edgeMean[k]+=p[k]/edgeSamples;
+    for (const p of edge) for(let k=0;k<3;k++) edgeVar+=(p[k]-edgeMean[k])**2;
+    edgeVar /= Math.max(1, edgeSamples*3);
+    const alphaScore = transparent / (w*h);
+    const cleanEdgeScore = 1 / (1 + edgeVar / 1800);
+    const title = (candidate.title + ' ' + candidate.source).toLowerCase();
+    const wording = (/logo|brand|icon|symbol/.test(title) ? 0.12 : 0) +
+      (/wallpaper|mockup|banner|poster|shirt|phone case/.test(title) ? -0.25 : 0);
+    const score = alphaScore * 0.72 + cleanEdgeScore * 0.22 + wording;
+    return { ...candidate, bytes, score, hasAlpha: Boolean(meta.hasAlpha), width:meta.width,height:meta.height };
+  } catch { return null; }
+}
+
+async function removeFlatBackgroundToSilver(bytes) {
+  try {
+    const { data, info } = await sharp(bytes, { failOn: 'none' })
+      .resize(320, 320, { fit: 'contain', background: { r: 255, g: 255, b: 255, alpha: 0 } })
+      .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const w=info.width,h=info.height,count=w*h;
+    const visited=new Uint8Array(count), queue=new Int32Array(count);
+    let head=0,tail=0;
+    const idx=(x,y)=>y*w+x;
+    const push=i=>{if(i>=0&&i<count&&!visited[i]){visited[i]=1;queue[tail++]=i;}};
+    // Transparent pixels and near-uniform border pixels are background seeds.
+    const border=[];
+    for(let x=0;x<w;x++){border.push(idx(x,0),idx(x,h-1));}
+    for(let y=0;y<h;y++){border.push(idx(0,y),idx(w-1,y));}
+    let br=0,bg=0,bb=0,n=0;
+    for(const i of border){const p=i*4;if(data[p+3]>12){br+=data[p];bg+=data[p+1];bb+=data[p+2];n++;}}
+    if(!n) return null;
+    br/=n;bg/=n;bb/=n;
+    const threshold=metaDistance=>metaDistance<58*58;
+    for(const i of border){
+      const p=i*4;
+      if(data[p+3]<16 || threshold((data[p]-br)**2+(data[p+1]-bg)**2+(data[p+2]-bb)**2)) push(i);
+    }
+    const similar=(a,b)=>{
+      const p=a*4,q=b*4;
+      if(data[q+3]<16)return true;
+      const d=(data[p]-data[q])**2+(data[p+1]-data[q+1])**2+(data[p+2]-data[q+2])**2;
+      return d<52*52;
+    };
+    while(head<tail){
+      const i=queue[head++],x=i%w,y=(i/w)|0;
+      if(x>0&&!visited[i-1]&&similar(i,i-1))push(i-1);
+      if(x+1<w&&!visited[i+1]&&similar(i,i+1))push(i+1);
+      if(y>0&&!visited[i-w]&&similar(i,i-w))push(i-w);
+      if(y+1<h&&!visited[i+w]&&similar(i,i+w))push(i+w);
+    }
+    const kept=count-tail;
+    if(kept<count*0.035 || kept>count*0.94) return null;
+    const rgba=Buffer.alloc(count*4);
+    for(let i=0;i<count;i++){
+      const p=i*4;
+      rgba[p]=255;rgba[p+1]=255;rgba[p+2]=255;
+      rgba[p+3]=visited[i]?0:data[p+3];
+    }
+    const png=await sharp(rgba,{raw:{width:w,height:h,channels:4}})
+      .resize(G,G,{fit:'contain'}).png().toBuffer();
+    const img=await loadImage(png),canvas=createCanvas(G,G);
+    canvas.getContext('2d').drawImage(img,0,0,G,G);
+    return trimCanvasToContent(canvas);
+  } catch { return null; }
+}
+
+async function findBestWebLogo(name) {
+  const candidates=await searchGoogleLogoImages(name);
+  const scored=(await Promise.all(candidates.map(scoreLogoCandidate))).filter(Boolean)
+    .sort((a,b)=>b.score-a.score);
+  for(const candidate of scored.slice(0,6)){
+    const logo=await removeFlatBackgroundToSilver(candidate.bytes);
+    if(logo) return {
+      logo, source: candidate.source || 'Google Images',
+      imageUrl:candidate.imageUrl, title:candidate.title, score:candidate.score
+    };
+  }
+  return null;
+}
+
 async function storeArtworkToSilver(imageUrl) {
   if (!imageUrl) return null;
   try {
@@ -798,9 +937,19 @@ async function processStoreCatalog(manifest, records) {
       let logo = found ? await svgStringToSilver(found.svg) : null;
       let logoSource = found?.source || null;
       let logoId = found?.logoId || null;
+      let webLogo = null;
+      if (!logo) {
+        webLogo = await findBestWebLogo(item.name);
+        if (webLogo) {
+          logo = webLogo.logo;
+          logoSource = 'google-images-logo-search';
+          logoId = webLogo.imageUrl;
+          console.log('  🔎 selected image-search logo for ' + item.name + ' score=' + webLogo.score.toFixed(3));
+        }
+      }
       if (!logo) {
         logo = await storeArtworkToSilver(item.imageUrl);
-        logoSource = 'store-artwork-silver-silhouette';
+        logoSource = 'store-artwork-last-resort';
         logoId = item.id;
       }
       if (!logo) {
@@ -908,7 +1057,7 @@ async function main() {
     throw new Error('BUILD BLOCKED: expected exactly 50 icons in each group; actual counts: ' +
       JSON.stringify(groups) + '. Missing/failed groups: ' + missingGroups.join(', '));
   }
-  await fs.writeFile('manifest.json', JSON.stringify({ generatedAt: new Date().toISOString(), engine: 'GLASSORA store catalog; original artwork; existing glass renderer unchanged', targets: { android_apps: 50, android_games: 50, ios_apps: 50, ios_games: 50 }, counts: { ...groups, total: manifest.length }, items: manifest }, null, 2));
+  await fs.writeFile('manifest.json', JSON.stringify({ generatedAt: new Date().toISOString(), engine: 'GLASSORA official brand logo search + silver extraction; existing glass renderer unchanged', targets: { android_apps: 50, android_games: 50, ios_apps: 50, ios_games: 50 }, counts: { ...groups, total: manifest.length }, items: manifest }, null, 2));
   await makePreview(manifest.filter(x => x.platform === 'android'), 'preview_android.jpg');
   await makePreview(manifest.filter(x => x.platform === 'ios'), 'preview_ios.jpg');
   await makeZip();
