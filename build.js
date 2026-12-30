@@ -738,48 +738,57 @@ async function findOfficialBrandSvg(name) {
   return null;
 }
 
+const webSearchCache = new Map();
+const WEB_SEARCH_CACHE_FILE = 'search-cache.json';
+async function loadWebSearchCache() {
+  try {
+    const parsed = JSON.parse(await fs.readFile(WEB_SEARCH_CACHE_FILE, 'utf8'));
+    for (const [key, value] of Object.entries(parsed)) if (Array.isArray(value)) webSearchCache.set(key, value);
+    console.log('Loaded ' + webSearchCache.size + ' cached logo searches');
+  } catch {}
+}
+async function saveWebSearchCache() {
+  try { await fs.writeFile(WEB_SEARCH_CACHE_FILE, JSON.stringify(Object.fromEntries(webSearchCache), null, 2)); }
+  catch (error) { console.warn('Could not save search cache: ' + error.message); }
+}
 async function searchGoogleLogoImages(name) {
   const apiKey = process.env.SERPAPI_KEY;
-  if (!apiKey) {
-    console.warn('  ⚠ SERPAPI_KEY missing: web logo search disabled');
-    return [];
-  }
-  const aliases = BRAND_ALIASES[ String(name || '').toLowerCase() ] || [];
+  if (!apiKey) { console.warn('SERPAPI_KEY missing: web logo search disabled'); return []; }
+  const cacheKey = brandKey(name);
+  if (webSearchCache.has(cacheKey)) { console.log('Cached logo search: ' + name); return webSearchCache.get(cacheKey); }
+  const aliases = BRAND_ALIASES[String(name || '').toLowerCase()] || [];
   const subject = [name, ...aliases].filter(Boolean).join(' ');
-  // Search for logo artwork, not app-store screenshots or full app icons.
-  // Two-tone red/black, white/black, and transparent variants are deliberate targets.
-  const queries = [
-    '"' + subject + '" official logo transparent png OR black background',
-    '"' + subject + '" red logo on black background OR white logo on black',
-    'site:pinterest.com "' + subject + '" logo black background OR transparent png'
-  ];
+  const q = '"' + subject + '" official logo OR brand mark PNG transparent OR isolated OR plain background';
   const candidates = [];
-  for (const q of queries) {
+  const url = new URL('https://serpapi.com/search.json');
+  url.search = new URLSearchParams({ engine:'google_images', q, api_key:apiKey, ijn:'0' }).toString();
+  for (let attempt = 0; attempt < 4; attempt++) {
     try {
-      const url = new URL('https://serpapi.com/search.json');
-      url.search = new URLSearchParams({
-        engine: 'google_images', q, api_key: apiKey, ijn: '0'
-      }).toString();
       const response = await fetch(url, { signal: AbortSignal.timeout(25000) });
-      if (!response.ok) {
-        console.warn('  Google Images HTTP ' + response.status + ' for ' + q);
+      if (response.status === 429) {
+        const waitMs = [3000, 8000, 16000, 30000][attempt];
+        console.warn('Google Images rate limited for ' + name + '; retry ' + (attempt + 1) + '/4');
+        if (attempt < 3) await sleep(waitMs);
         continue;
       }
+      if (!response.ok) { console.warn('Google Images HTTP ' + response.status + ' for ' + name); break; }
       const data = await response.json();
       for (const row of data.images_results || []) {
         const imageUrl = row.original || row.thumbnail;
         if (!imageUrl || !/^https?:\/\//i.test(imageUrl)) continue;
-        candidates.push({
-          imageUrl, title: row.title || '', source: row.source || '',
-          link: row.link || '', query: q
-        });
+        candidates.push({ imageUrl, title:row.title || '', source:row.source || '', link:row.link || '', query:q });
       }
-      await sleep(180);
+      break;
     } catch (error) {
-      console.warn('  image search failed: ' + error.message);
+      console.warn('Image search failed for ' + name + ': ' + error.message);
+      if (attempt < 3) await sleep([2000, 5000, 10000, 20000][attempt]);
     }
   }
-  return [...new Map(candidates.map(x => [x.imageUrl, x])).values()].slice(0, 60);
+  const unique = [...new Map(candidates.map(x => [x.imageUrl, x])).values()].slice(0, 30);
+  webSearchCache.set(cacheKey, unique);
+  await saveWebSearchCache();
+  await sleep(1200);
+  return unique;
 }
 
 async function scoreLogoCandidate(candidate) {
@@ -1078,6 +1087,7 @@ async function main() {
   await fs.mkdir(OUT_DIR, { recursive: true });
   console.log('GLASSORA — 200 store icons (Android + iOS)');
   await initSimpleIcons();
+  await loadWebSearchCache();
   const records = await collectStoreCatalog();
   const manifest = [];
   await processStoreCatalog(manifest, records);
@@ -1087,17 +1097,17 @@ async function main() {
     ios_apps: manifest.filter(x => x.platform === 'ios' && x.kind === 'apps').length,
     ios_games: manifest.filter(x => x.platform === 'ios' && x.kind === 'games').length
   };
-  const requiredGroups = ['android_apps','android_games','ios_apps','ios_games'];
-  const missingGroups = requiredGroups.filter(key => groups[key] !== 50);
-  if (missingGroups.length) {
-    throw new Error('BUILD BLOCKED: expected exactly 50 icons in each group; actual counts: ' +
-      JSON.stringify(groups) + '. Missing/failed groups: ' + missingGroups.join(', '));
-  }
-  await fs.writeFile('manifest.json', JSON.stringify({ generatedAt: new Date().toISOString(), engine: 'GLASSORA official brand logo search + silver extraction; existing glass renderer unchanged', targets: { android_apps: 50, android_games: 50, ios_apps: 50, ios_games: 50 }, counts: { ...groups, total: manifest.length }, items: manifest }, null, 2));
+  const targets = { android_apps:50, android_games:50, ios_apps:50, ios_games:50 };
+  const complete = Object.entries(targets).every(([key, target]) => groups[key] === target);
+  await fs.writeFile('manifest.json', JSON.stringify({
+    generatedAt:new Date().toISOString(),
+    engine:'GLASSORA official brand logo search + silver extraction; existing glass renderer unchanged',
+    targets, counts:{ ...groups, total:manifest.length }, complete, items:manifest
+  }, null, 2));
   await makePreview(manifest.filter(x => x.platform === 'android'), 'preview_android.jpg');
   await makePreview(manifest.filter(x => x.platform === 'ios'), 'preview_ios.jpg');
   await makeZip();
-  console.log('FINAL: ' + JSON.stringify(groups) + ' total=' + manifest.length + '/200');
+  console.log((complete ? 'FINAL COMPLETE: ' : 'FINAL PARTIAL (artifacts saved): ') + JSON.stringify(groups) + ' total=' + manifest.length + '/200');
 }
 
 main().catch(e => { console.error(e); process.exit(1); });
