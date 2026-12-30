@@ -704,7 +704,8 @@ function brandKey(value) {
 
 async function findOfficialBrandSvg(name) {
   const key = brandKey(name);
-  const aliases = BRAND_ALIASES[String(name || '').toLowerCase()] || [key];
+  const aliasEntry = Object.entries(BRAND_ALIASES).find(([label]) => key.includes(brandKey(label)) || brandKey(label).includes(key));
+  const aliases = aliasEntry ? aliasEntry[1] : [key];
   // 1) Exact Simple Icons paths bundled in the project dependency.
   for (const alias of aliases) {
     const pathData = simpleMap.get(brandKey(alias));
@@ -901,6 +902,12 @@ async function main() {
     ios_apps: manifest.filter(x => x.platform === 'ios' && x.kind === 'apps').length,
     ios_games: manifest.filter(x => x.platform === 'ios' && x.kind === 'games').length
   };
+  const requiredGroups = ['android_apps','android_games','ios_apps','ios_games'];
+  const missingGroups = requiredGroups.filter(key => groups[key] !== 50);
+  if (missingGroups.length) {
+    throw new Error('BUILD BLOCKED: expected exactly 50 icons in each group; actual counts: ' +
+      JSON.stringify(groups) + '. Missing/failed groups: ' + missingGroups.join(', '));
+  }
   await fs.writeFile('manifest.json', JSON.stringify({ generatedAt: new Date().toISOString(), engine: 'GLASSORA store catalog; original artwork; existing glass renderer unchanged', targets: { android_apps: 50, android_games: 50, ios_apps: 50, ios_games: 50 }, counts: { ...groups, total: manifest.length }, items: manifest }, null, 2));
   await makePreview(manifest.filter(x => x.platform === 'android'), 'preview_android.jpg');
   await makePreview(manifest.filter(x => x.platform === 'ios'), 'preview_ios.jpg');
