@@ -664,34 +664,115 @@ async function processGames(manifest) {
   return done;
 }
 
-// Store artwork is preserved; buildBaseGlass() and renderGlassify() remain unchanged.
+// ==================== OFFICIAL BRAND LOGO RESOLVER ====================
+// Prefer recognizable official brand marks over colorful store artwork.
+// The approved glass renderer below remains untouched.
+const BRAND_ALIASES = {
+  'free fire': ['garena', 'freefire'],
+  'garena free fire': ['garena', 'freefire'],
+  'call of duty mobile': ['callofduty', 'call-of-duty'],
+  'cod mobile': ['callofduty', 'call-of-duty'],
+  'minecraft': ['minecraft'],
+  'pubg mobile': ['pubg'],
+  'pubg': ['pubg'],
+  'among us': ['innersloth', 'amongus'],
+  'genshin impact': ['genshinimpact', 'hoyoverse'],
+  'clash of clans': ['supercell'],
+  'clash royale': ['supercell'],
+  'brawl stars': ['supercell'],
+  'instagram': ['instagram'],
+  'facebook': ['facebook'],
+  'whatsapp': ['whatsapp'],
+  'tiktok': ['tiktok'],
+  'snapchat': ['snapchat'],
+  'youtube': ['youtube'],
+  'telegram': ['telegram'],
+  'spotify': ['spotify'],
+  'netflix': ['netflix'],
+  'discord': ['discord'],
+  'reddit': ['reddit'],
+  'roblox': ['roblox'],
+  'steam': ['steam'],
+  'x': ['x'],
+  'twitter': ['x', 'twitter']
+};
+
+function brandKey(value) {
+  return String(value || '').toLowerCase().normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '');
+}
+
+async function findOfficialBrandSvg(name) {
+  const key = brandKey(name);
+  const aliases = BRAND_ALIASES[String(name || '').toLowerCase()] || [key];
+  // 1) Exact Simple Icons paths bundled in the project dependency.
+  for (const alias of aliases) {
+    const pathData = simpleMap.get(brandKey(alias));
+    if (pathData) {
+      return {
+        svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#fff" d="' + pathData + '"/></svg>',
+        source: 'simple-icons',
+        logoId: alias
+      };
+    }
+  }
+
+  // 2) Search only brand/logo collections; never accept generic pictograms.
+  const queries = [...new Set([String(name || ''), ...aliases])];
+  for (const prefix of ['simple-icons', 'logos']) {
+    for (const query of queries) {
+      const matches = await iconifySearch(query, prefix);
+      const exact = matches.find(id => {
+        const slug = brandKey(id.split(':').slice(1).join(':'));
+        return aliases.some(alias => slug === brandKey(alias)) || slug === key;
+      });
+      const candidates = exact ? [exact] : matches.slice(0, 3);
+      for (const iconId of candidates) {
+        const svg = await fetchIconifySvg(iconId);
+        if (svg && /<svg[\s>]/i.test(svg) && /<path|<polygon|<circle|<rect/i.test(svg)) {
+          return { svg, source: 'iconify-' + prefix, logoId: iconId };
+        }
+      }
+    }
+  }
+  return null;
+}
+
 async function processStoreCatalog(manifest, records) {
-  let done = 0, failed = 0;
+  let done = 0, failed = 0, noLogo = 0;
   for (const item of records) {
     const folder = path.join(item.platform, item.kind);
     const outFolder = path.join(OUT_DIR, folder);
     await fs.mkdir(outFolder, { recursive: true });
     try {
-      const response = await fetch(item.imageUrl, { signal: AbortSignal.timeout(25000) });
-      if (!response.ok) throw new Error('icon download HTTP ' + response.status);
-      const source = Buffer.from(await response.arrayBuffer());
-      if (!source.length) throw new Error('empty icon image');
-      const normalized = await sharp(source).rotate().resize(600, 600, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
-      const image = await loadImage(normalized);
-      const logo = createCanvas(G, G);
-      const lctx = logo.getContext('2d');
-      lctx.imageSmoothingEnabled = true; lctx.imageSmoothingQuality = 'high';
-      lctx.drawImage(image, 84, 84, G - 168, G - 168);
+      const found = await findOfficialBrandSvg(item.name);
+      if (!found) {
+        noLogo++;
+        console.warn('  ⏭ [' + item.platform + '/' + item.kind + '] ' + item.name + ': no verified brand logo; skipped');
+        continue;
+      }
+      const logo = await svgStringToSilver(found.svg);
+      if (!logo) throw new Error('official logo SVG could not be converted');
       const fileName = uniqueFileName(folder, item.name);
+      const outPath = path.join(outFolder, fileName + '.' + FORMAT);
       const finalCanvas = renderGlassify(logo);
       const output = FORMAT === 'png' ? finalCanvas.toBuffer('image/png') : finalCanvas.toBuffer('image/webp', QUALITY);
-      await fs.writeFile(path.join(outFolder, fileName + '.' + FORMAT), output);
-      manifest.push({ platform: item.platform, kind: item.kind, name: item.name, id: item.id, source: item.source, storeUrl: item.storeUrl, iconUrl: item.imageUrl, file: folder + '/' + fileName + '.' + FORMAT });
-      done++; console.log('  ✓ [' + item.platform + '/' + item.kind + '] ' + done + '/200 — ' + item.name);
-    } catch (error) { failed++; console.warn('  ✖ [' + item.platform + '/' + item.kind + '] ' + item.name + ': ' + error.message); }
+      await fs.writeFile(outPath, output);
+      manifest.push({
+        platform: item.platform, kind: item.kind, name: item.name, id: item.id,
+        source: item.source, logoSource: found.source, logoId: found.logoId,
+        storeUrl: item.storeUrl, iconUrl: item.imageUrl,
+        file: folder + '/' + fileName + '.' + FORMAT
+      });
+      done++;
+      console.log('  ✓ [' + item.platform + '/' + item.kind + '] ' + done + ' — ' + item.name + ' ← ' + found.logoId);
+    } catch (error) {
+      failed++;
+      console.warn('  ✖ [' + item.platform + '/' + item.kind + '] ' + item.name + ': ' + error.message);
+    }
     await sleep(100);
   }
-  console.log('Store icons rendered: ' + done + ' (failed: ' + failed + ')');
+  console.log('Official-logo icons rendered: ' + done + ' (failed: ' + failed + ', no verified logo: ' + noLogo + ')');
   return done;
 }
 
@@ -747,6 +828,7 @@ async function main() {
   await fs.rm(OUT_DIR, { recursive: true, force: true });
   await fs.mkdir(OUT_DIR, { recursive: true });
   console.log('GLASSORA — 200 store icons (Android + iOS)');
+  await initSimpleIcons();
   const records = await collectStoreCatalog();
   const manifest = [];
   await processStoreCatalog(manifest, records);
