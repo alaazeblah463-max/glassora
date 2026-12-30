@@ -722,12 +722,11 @@ async function findOfficialBrandSvg(name) {
   for (const prefix of ['simple-icons', 'logos']) {
     for (const query of queries) {
       const matches = await iconifySearch(query, prefix);
-      const exact = matches.find(id => {
+      const exactMatches = matches.filter(id => {
         const slug = brandKey(id.split(':').slice(1).join(':'));
         return aliases.some(alias => slug === brandKey(alias)) || slug === key;
       });
-      const candidates = exact ? [exact] : matches.slice(0, 3);
-      for (const iconId of candidates) {
+      for (const iconId of exactMatches) {
         const svg = await fetchIconifySvg(iconId);
         if (svg && /<svg[\s>]/i.test(svg) && /<path|<polygon|<circle|<rect/i.test(svg)) {
           return { svg, source: 'iconify-' + prefix, logoId: iconId };
