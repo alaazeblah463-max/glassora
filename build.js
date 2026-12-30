@@ -749,11 +749,9 @@ async function searchGoogleLogoImages(name) {
   // Search for logo artwork, not app-store screenshots or full app icons.
   // Two-tone red/black, white/black, and transparent variants are deliberate targets.
   const queries = [
-    '"' + subject + '" official logo black background',
-    '"' + subject + '" red logo on black background',
-    '"' + subject + '" official logo white background png',
-    '"' + subject + '" isolated logo transparent png',
-    'site:pinterest.com "' + subject + '" logo black background'
+    '"' + subject + '" official logo transparent png OR black background',
+    '"' + subject + '" red logo on black background OR white logo on black',
+    'site:pinterest.com "' + subject + '" logo black background OR transparent png'
   ];
   const candidates = [];
   for (const q of queries) {
@@ -795,8 +793,7 @@ async function scoreLogoCandidate(candidate) {
     const ratio = meta.width / meta.height;
     if (ratio < 0.42 || ratio > 2.8) return null;
     const { data, info } = await sharp(bytes, { failOn: 'none' })
-      .flatten({ background: '#777777' })
-      .resize(112, 112, { fit: 'contain', background: '#777777' })
+      .resize(112, 112, { fit: 'contain', background: { r: 119, g: 119, b: 119, alpha: 1 } })
       .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     const w=info.width,h=info.height;
     const border=[], colors=new Map();
