@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import path from 'node:path';
 import archiver from 'archiver';
+import { collectStoreCatalog } from './store_catalog.js';
 
 // ==================== CONFIG ====================
 const SYS_TARGET  = parseInt(process.env.SYS_TARGET  || '100', 10);
@@ -663,6 +664,37 @@ async function processGames(manifest) {
   return done;
 }
 
+// Store artwork is preserved; buildBaseGlass() and renderGlassify() remain unchanged.
+async function processStoreCatalog(manifest, records) {
+  let done = 0, failed = 0;
+  for (const item of records) {
+    const folder = path.join(item.platform, item.kind);
+    const outFolder = path.join(OUT_DIR, folder);
+    await fs.mkdir(outFolder, { recursive: true });
+    try {
+      const response = await fetch(item.imageUrl, { signal: AbortSignal.timeout(25000) });
+      if (!response.ok) throw new Error('icon download HTTP ' + response.status);
+      const source = Buffer.from(await response.arrayBuffer());
+      if (!source.length) throw new Error('empty icon image');
+      const normalized = await sharp(source).rotate().resize(600, 600, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+      const image = await loadImage(normalized);
+      const logo = createCanvas(G, G);
+      const lctx = logo.getContext('2d');
+      lctx.imageSmoothingEnabled = true; lctx.imageSmoothingQuality = 'high';
+      lctx.drawImage(image, 84, 84, G - 168, G - 168);
+      const fileName = uniqueFileName(folder, item.name);
+      const finalCanvas = renderGlassify(logo);
+      const output = FORMAT === 'png' ? finalCanvas.toBuffer('image/png') : finalCanvas.toBuffer('image/webp', QUALITY);
+      await fs.writeFile(path.join(outFolder, fileName + '.' + FORMAT), output);
+      manifest.push({ platform: item.platform, kind: item.kind, name: item.name, id: item.id, source: item.source, storeUrl: item.storeUrl, iconUrl: item.imageUrl, file: folder + '/' + fileName + '.' + FORMAT });
+      done++; console.log('  ✓ [' + item.platform + '/' + item.kind + '] ' + done + '/200 — ' + item.name);
+    } catch (error) { failed++; console.warn('  ✖ [' + item.platform + '/' + item.kind + '] ' + item.name + ': ' + error.message); }
+    await sleep(100);
+  }
+  console.log('Store icons rendered: ' + done + ' (failed: ' + failed + ')');
+  return done;
+}
+
 // ==================== PREVIEW ====================
 async function makePreview(manifestSubset, outFile) {
   if (!manifestSubset.length) return;
@@ -697,7 +729,7 @@ async function makePreview(manifestSubset, outFile) {
 async function makeZip() {
   const hasManifest = await fileExists('manifest.json');
   await new Promise((resolve, reject) => {
-    const output = createWriteStream('glassora_300.zip');
+    const output = createWriteStream('glassora_200_store_icons.zip');
     const archive = archiver('zip', { zlib: { level: 6 } });
     output.on('close', resolve);
     archive.on('error', reject);
@@ -706,39 +738,29 @@ async function makeZip() {
     if (hasManifest) archive.file('manifest.json', { name: 'manifest.json' });
     archive.finalize();
   });
-  const st = await fs.stat('glassora_300.zip');
+  const st = await fs.stat('glassora_200_store_icons.zip');
   console.log(`✅ ZIP ready: ${(st.size / 1024 / 1024).toFixed(1)} MB`);
 }
 
 // ==================== MAIN ====================
 async function main() {
+  await fs.rm(OUT_DIR, { recursive: true, force: true });
   await fs.mkdir(OUT_DIR, { recursive: true });
-  console.log(`🎯 Glassora v14 — System: ${SYS_TARGET} + Games: ${GAME_TARGET}`);
-
-  await initSimpleIcons();
-
-  const sysManifest = [];
-  const gameManifest = [];
-
-  console.log(`\n📱 Processing ${SYS_TARGET} system apps...`);
-  await processSystemApps(sysManifest);
-
-  console.log(`\n🎮 Processing ${GAME_TARGET} games (via Iconify Search)...`);
-  await processGames(gameManifest);
-
-  const allManifest = [...sysManifest, ...gameManifest];
-  await fs.writeFile('manifest.json', JSON.stringify({
-    generatedAt: new Date().toISOString(),
-    engine: 'Glassora v14 (Iconify search)',
-    counts: { system: sysManifest.length, games: gameManifest.length, total: allManifest.length },
-    items: allManifest
-  }, null, 2));
-
-  await makePreview(sysManifest, 'preview_system.jpg');
-  await makePreview(gameManifest, 'preview_games.jpg');
+  console.log('GLASSORA — 200 store icons (Android + iOS)');
+  const records = await collectStoreCatalog();
+  const manifest = [];
+  await processStoreCatalog(manifest, records);
+  const groups = {
+    android_apps: manifest.filter(x => x.platform === 'android' && x.kind === 'apps').length,
+    android_games: manifest.filter(x => x.platform === 'android' && x.kind === 'games').length,
+    ios_apps: manifest.filter(x => x.platform === 'ios' && x.kind === 'apps').length,
+    ios_games: manifest.filter(x => x.platform === 'ios' && x.kind === 'games').length
+  };
+  await fs.writeFile('manifest.json', JSON.stringify({ generatedAt: new Date().toISOString(), engine: 'GLASSORA store catalog; original artwork; existing glass renderer unchanged', targets: { android_apps: 50, android_games: 50, ios_apps: 50, ios_games: 50 }, counts: { ...groups, total: manifest.length }, items: manifest }, null, 2));
+  await makePreview(manifest.filter(x => x.platform === 'android'), 'preview_android.jpg');
+  await makePreview(manifest.filter(x => x.platform === 'ios'), 'preview_ios.jpg');
   await makeZip();
-
-  console.log(`\n🎉 FINAL: system=${sysManifest.length}, games=${gameManifest.length}`);
+  console.log('FINAL: ' + JSON.stringify(groups) + ' total=' + manifest.length + '/200');
 }
 
 main().catch(e => { console.error(e); process.exit(1); });
