@@ -87,8 +87,11 @@ def main():
                 "failed": sum(x["status"] != "ok" for x in results), "items": results}
     (ROOT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     if manifest["successful"] == 0:
+        print("All conversion errors (first 20):")
+        for item in results[:20]:
+            print(f'FAILED {item["id"]} | {item.get("name", "")} | {item.get("error", "unknown error")}')
         raise SystemExit(
-            "No SVG files were generated. Check the per-app errors in manifest.json; "
+            "No SVG files were generated. The errors above identify the cause; "
             "refusing to upload an empty ZIP."
         )
     # Build a 10-column visual contact sheet from the generated raster previews.
