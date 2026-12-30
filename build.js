@@ -976,13 +976,13 @@ async function storeArtworkToSilver(imageUrl) {
 
 function storeNameKey(value) {
   let key = String(value || '').toLowerCase().normalize('NFKD')
-    .replace(/[\\u0300-\\u036f]/g, '').replace(/®|™|©/g, '')
+    .replace(/[\u0300-\u036f]/g, '').replace(/®|™|©/g, '')
     .replace(/[^a-z0-9]+/g, '');
   const aliases = {
     telegrammessenger:'telegram',
     discordtalkplayhangout:'discord',
     twitter:'x',
-    spotify:'spotify',
+    spotifymusicandpodcasts:'spotify',
     tiktokvideosshoplive:'tiktok'
   };
   return aliases[key] || key;
