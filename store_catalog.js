@@ -17,7 +17,7 @@ const GAME_TERMS = [
 
 function catalogNameKey(value) {
   let key = String(value || '').toLowerCase().normalize('NFKD')
-    .replace(/[\\u0300-\\u036f]/g, '').replace(/®|™|©/g, '')
+    .replace(/[\u0300-\u036f]/g, '').replace(/®|™|©/g, '')
     .replace(/[^a-z0-9]+/g, '');
   const aliases = {
     telegrammessenger:'telegram',
