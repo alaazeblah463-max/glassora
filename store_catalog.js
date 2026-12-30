@@ -22,8 +22,8 @@ function catalogNameKey(value) {
   const aliases = {
     telegrammessenger:'telegram',
     discordtalkplayhangout:'discord',
-    tiktokvideoss hoplive:'tiktok',
-    spotify musicandpodcasts:'spotify',
+    tiktokvideosshoplive:'tiktok',
+    spotifymusicandpodcasts:'spotify',
     twitter:'x'
   };
   return aliases[key] || key;
