@@ -737,6 +737,55 @@ async function findOfficialBrandSvg(name) {
   return null;
 }
 
+async function storeArtworkToSilver(imageUrl) {
+  if (!imageUrl) return null;
+  try {
+    const response = await fetch(imageUrl, { signal: AbortSignal.timeout(20000) });
+    if (!response.ok) return null;
+    const input = Buffer.from(await response.arrayBuffer());
+    const { data, info } = await sharp(input).resize(256, 256, { fit: 'cover' })
+      .removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const w = info.width, h = info.height, count = w * h;
+    const visited = new Uint8Array(count);
+    const queue = new Int32Array(count);
+    let head = 0, tail = 0;
+    const push = i => { if (!visited[i]) { visited[i] = 1; queue[tail++] = i; } };
+    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+    const near = (a, b) => {
+      const p = a * 3, q = b * 3;
+      const dr = data[p] - data[q], dg = data[p + 1] - data[q + 1], db = data[p + 2] - data[q + 2];
+      return dr * dr + dg * dg + db * db <= 42 * 42;
+    };
+    while (head < tail) {
+      const i = queue[head++], x = i % w, y = (i / w) | 0;
+      if (x > 0 && !visited[i - 1] && near(i, i - 1)) push(i - 1);
+      if (x + 1 < w && !visited[i + 1] && near(i, i + 1)) push(i + 1);
+      if (y > 0 && !visited[i - w] && near(i, i - w)) push(i - w);
+      if (y + 1 < h && !visited[i + w] && near(i, i + w)) push(i + w);
+    }
+    const kept = count - tail;
+    const alpha = Buffer.alloc(count);
+    // If background segmentation would erase nearly everything, retain the
+    // original icon silhouette rather than producing an empty/invalid file.
+    for (let i = 0; i < count; i++) alpha[i] = (kept < count * 0.025 || tail < count * 0.025 || !visited[i]) ? 255 : 0;
+    const rgba = Buffer.alloc(count * 4);
+    for (let i = 0; i < count; i++) {
+      rgba[i * 4] = 255; rgba[i * 4 + 1] = 255; rgba[i * 4 + 2] = 255;
+      rgba[i * 4 + 3] = alpha[i];
+    }
+    const png = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } })
+      .resize(G, G, { fit: 'contain' }).png().toBuffer();
+    const img = await loadImage(png);
+    const canvas = createCanvas(G, G);
+    canvas.getContext('2d').drawImage(img, 0, 0, G, G);
+    return trimCanvasToContent(canvas);
+  } catch (error) {
+    console.warn('  store artwork fallback failed: ' + error.message);
+    return null;
+  }
+}
+
 async function processStoreCatalog(manifest, records) {
   let done = 0, failed = 0, noLogo = 0;
   for (const item of records) {
@@ -745,13 +794,19 @@ async function processStoreCatalog(manifest, records) {
     await fs.mkdir(outFolder, { recursive: true });
     try {
       const found = await findOfficialBrandSvg(item.name);
-      if (!found) {
-        noLogo++;
-        console.warn('  ⏭ [' + item.platform + '/' + item.kind + '] ' + item.name + ': no verified brand logo; skipped');
+      let logo = found ? await svgStringToSilver(found.svg) : null;
+      let logoSource = found?.source || null;
+      let logoId = found?.logoId || null;
+      if (!logo) {
+        logo = await storeArtworkToSilver(item.imageUrl);
+        logoSource = 'store-artwork-silver-silhouette';
+        logoId = item.id;
+      }
+      if (!logo) {
+        failed++;
+        console.warn('  ✖ [' + item.platform + '/' + item.kind + '] ' + item.name + ': neither official logo nor usable store artwork');
         continue;
       }
-      const logo = await svgStringToSilver(found.svg);
-      if (!logo) throw new Error('official logo SVG could not be converted');
       const fileName = uniqueFileName(folder, item.name);
       const outPath = path.join(outFolder, fileName + '.' + FORMAT);
       const finalCanvas = renderGlassify(logo);
@@ -759,7 +814,7 @@ async function processStoreCatalog(manifest, records) {
       await fs.writeFile(outPath, output);
       manifest.push({
         platform: item.platform, kind: item.kind, name: item.name, id: item.id,
-        source: item.source, logoSource: found.source, logoId: found.logoId,
+        source: item.source, logoSource, logoId,
         storeUrl: item.storeUrl, iconUrl: item.imageUrl,
         file: folder + '/' + fileName + '.' + FORMAT
       });
@@ -771,7 +826,16 @@ async function processStoreCatalog(manifest, records) {
     }
     await sleep(100);
   }
-  console.log('Official-logo icons rendered: ' + done + ' (failed: ' + failed + ', no verified logo: ' + noLogo + ')');
+  const targets = { 'android/apps': 50, 'android/games': 50, 'ios/apps': 50, 'ios/games': 50 };
+  const actual = {};
+  for (const item of manifest) {
+    const key = item.platform + '/' + item.kind;
+    actual[key] = (actual[key] || 0) + 1;
+  }
+  console.log('Icons rendered: ' + done + ' (failed: ' + failed + ', no verified logo: ' + noLogo + ')');
+  for (const [key, target] of Object.entries(targets)) {
+    console.log('GROUP CHECK ' + key + ': ' + (actual[key] || 0) + '/' + target);
+  }
   return done;
 }
 
