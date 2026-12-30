@@ -752,45 +752,64 @@ async function saveWebSearchCache() {
   catch (error) { console.warn('Could not save search cache: ' + error.message); }
 }
 async function searchGoogleLogoImages(name) {
-  const apiKey = process.env.SERPAPI_KEY;
-  if (!apiKey) { console.warn('SERPAPI_KEY missing: web logo search disabled'); return []; }
   const cacheKey = brandKey(name);
-  if (webSearchCache.has(cacheKey)) { console.log('Cached logo search: ' + name); return webSearchCache.get(cacheKey); }
+  if (webSearchCache.has(cacheKey)) return webSearchCache.get(cacheKey);
   const aliases = BRAND_ALIASES[String(name || '').toLowerCase()] || [];
   const subject = [name, ...aliases].filter(Boolean).join(' ');
-  const q = '"' + subject + '" official logo OR brand mark PNG transparent OR isolated OR plain background';
-  const candidates = [];
-  const url = new URL('https://serpapi.com/search.json');
-  url.search = new URLSearchParams({ engine:'google_images', q, api_key:apiKey, ijn:'0' }).toString();
-  for (let attempt = 0; attempt < 4; attempt++) {
-    try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(25000) });
-      if (response.status === 429) {
-        const waitMs = [3000, 8000, 16000, 30000][attempt];
-        console.warn('Google Images rate limited for ' + name + '; retry ' + (attempt + 1) + '/4');
-        if (attempt < 3) await sleep(waitMs);
-        continue;
-      }
-      if (!response.ok) { console.warn('Google Images HTTP ' + response.status + ' for ' + name); break; }
-      const data = await response.json();
-      for (const row of data.images_results || []) {
-        const imageUrl = row.original || row.thumbnail;
-        if (!imageUrl || !/^https?:\/\//i.test(imageUrl)) continue;
-        candidates.push({ imageUrl, title:row.title || '', source:row.source || '', link:row.link || '', query:q });
-      }
-      break;
-    } catch (error) {
-      console.warn('Image search failed for ' + name + ': ' + error.message);
-      if (attempt < 3) await sleep([2000, 5000, 10000, 20000][attempt]);
+  const q = '"' + subject + '" official logo OR brand mark PNG transparent OR isolated';
+  const tasks = [];
+
+  // Google Images via SerpAPI; Pinterest is queried as a distinct source.
+  const apiKey = process.env.SERPAPI_KEY;
+  if (apiKey) {
+    for (const query of [q, 'site:pinterest.com "' + subject + '" logo png']) {
+      tasks.push((async () => {
+        const url = new URL('https://serpapi.com/search.json');
+        url.search = new URLSearchParams({ engine:'google_images', q:query, api_key:apiKey, ijn:'0', safe:'active' }).toString();
+        const response = await fetch(url, { signal: AbortSignal.timeout(9000) });
+        if (!response.ok) throw new Error('Google Images HTTP ' + response.status);
+        const data = await response.json();
+        return (data.images_results || []).map(row => ({
+          imageUrl:row.original || row.thumbnail, title:row.title || '',
+          source:row.source || 'Google Images', link:row.link || '', query,
+          provider: query.includes('pinterest.com') ? 'Pinterest via Google' : 'Google Images'
+        }));
+      })());
     }
+  } else {
+    console.warn('SERPAPI_KEY missing: Google/Pinterest search unavailable');
   }
-  const unique = [...new Map(candidates.map(x => [x.imageUrl, x])).values()].slice(0, 30);
+
+  // DuckDuckGo Images provides a second independent image index.
+  tasks.push((async () => {
+    const searchUrl = 'https://duckduckgo.com/?' + new URLSearchParams({ q:subject + ' official logo', iax:'images', ia:'images' });
+    const page = await fetch(searchUrl, { signal: AbortSignal.timeout(7000), headers:{'user-agent':'Mozilla/5.0'} });
+    if (!page.ok) throw new Error('DuckDuckGo page HTTP ' + page.status);
+    const html = await page.text();
+    const match = html.match(/vqd=['"]?([0-9-]+)['"]?/i) || html.match(/vqd=([0-9-]+)/i);
+    if (!match) return [];
+    const api = 'https://duckduckgo.com/i.js?' + new URLSearchParams({ l:'us-en', o:'json', q:subject + ' official logo', vqd:match[1], f:',,,,,', p:'1' });
+    const response = await fetch(api, { signal: AbortSignal.timeout(7000), headers:{'user-agent':'Mozilla/5.0','referer':'https://duckduckgo.com/'} });
+    if (!response.ok) throw new Error('DuckDuckGo images HTTP ' + response.status);
+    const data = await response.json();
+    return (data.results || []).map(row => ({
+      imageUrl:row.image || row.thumbnail, title:row.title || '',
+      source:row.source || row.url || 'DuckDuckGo Images', link:row.url || '',
+      query:subject, provider:'DuckDuckGo Images'
+    }));
+  })());
+
+  const settled = await Promise.allSettled(tasks);
+  const candidates = [];
+  for (const result of settled) {
+    if (result.status === 'fulfilled') candidates.push(...result.value);
+    else console.warn('Image provider skipped: ' + result.reason?.message);
+  }
+  const unique = [...new Map(candidates.filter(x => x.imageUrl && /^https?:\\/\\//i.test(x.imageUrl)).map(x => [x.imageUrl, x])).values()].slice(0, 36);
   webSearchCache.set(cacheKey, unique);
   await saveWebSearchCache();
-  await sleep(1200);
   return unique;
 }
-
 async function scoreLogoCandidate(candidate) {
   try {
     const response = await fetch(candidate.imageUrl, { signal: AbortSignal.timeout(18000) });
@@ -911,19 +930,19 @@ async function removeFlatBackgroundToSilver(bytes) {
 
 async function findBestWebLogo(name) {
   const candidates=await searchGoogleLogoImages(name);
-  const scored=(await Promise.all(candidates.map(scoreLogoCandidate))).filter(Boolean)
+  const scored=(await Promise.all(candidates.slice(0,36).map(scoreLogoCandidate))).filter(Boolean)
     .sort((a,b)=>b.score-a.score);
   console.log('  🧪 ' + name + ': ' + candidates.length + ' candidates, ' + scored.length + ' usable');
-  for(const candidate of scored.slice(0,15)){
+  const attempts=await Promise.all(scored.slice(0,8).map(async candidate => {
     const logo=await removeFlatBackgroundToSilver(candidate.bytes);
-    if(logo) {
-      console.log('  🏆 selected "' + candidate.title + '" from ' + candidate.source +
-        ' score=' + candidate.score.toFixed(3) + ' bg=' + candidate.borderUniform.toFixed(2));
-      return { logo, source:candidate.source||'Google Images',
-        imageUrl:candidate.imageUrl,title:candidate.title,score:candidate.score };
-    }
-  }
-  return null;
+    return logo ? { logo, candidate } : null;
+  }));
+  const best=attempts.filter(Boolean).sort((a,b)=>b.candidate.score-a.candidate.score)[0];
+  if (!best) return null;
+  const candidate=best.candidate;
+  console.log('  🏆 selected "' + candidate.title + '" from ' + candidate.provider + ' score=' + candidate.score.toFixed(3));
+  return { logo:best.logo, source:candidate.provider || candidate.source || 'Image search',
+    imageUrl:candidate.imageUrl,title:candidate.title,score:candidate.score };
 }
 async function storeArtworkToSilver(imageUrl) {
   if (!imageUrl) return null;
@@ -989,74 +1008,76 @@ function storeNameKey(value) {
 }
 
 async function processStoreCatalog(manifest, records) {
-  let done = 0, failed = 0, noLogo = 0;
   const targets = { 'android/apps':50, 'android/games':50, 'ios/apps':50, 'ios/games':50 };
   const counts = Object.fromEntries(Object.keys(targets).map(key => [key, 0]));
-  const seenNames = new Set();
+  const reservedNames = new Set();
+  const queue = [];
 
+  // Reserve unique app names before parallel work to avoid cross-platform duplicates.
   for (const item of records) {
     const group = item.platform + '/' + item.kind;
-    if (!(group in targets) || counts[group] >= targets[group]) continue;
-    const nameKey = storeNameKey(item.name);
-    if (!nameKey || seenNames.has(nameKey)) {
-      console.log('  ↪ duplicate app skipped: ' + item.name);
-      continue;
-    }
+    if (!(group in targets)) continue;
+    const key = storeNameKey(item.name);
+    if (!key || reservedNames.has(key)) continue;
+    reservedNames.add(key);
+    queue.push(item);
+  }
 
-    const folder = path.join(item.platform, item.kind);
-    const outFolder = path.join(OUT_DIR, folder);
-    await fs.mkdir(outFolder, { recursive:true });
-    try {
-      const found = await findOfficialBrandSvg(item.name);
-      let logo = found ? await svgStringToSilver(found.svg) : null;
-      let logoSource = found?.source || null;
-      let logoId = found?.logoId || null;
-      let webLogo = null;
-      if (!logo) {
-        webLogo = await findBestWebLogo(item.name);
-        if (webLogo) {
-          logo = webLogo.logo;
-          logoSource = 'google-images-logo-search';
-          logoId = webLogo.imageUrl;
-          console.log('  🔎 selected image-search logo for ' + item.name + ' score=' + webLogo.score.toFixed(3));
+  let cursor = 0, done = 0, failed = 0;
+  async function worker() {
+    while (true) {
+      const index = cursor++;
+      if (index >= queue.length) return;
+      const item = queue[index];
+      const group = item.platform + '/' + item.kind;
+      if (counts[group] >= targets[group]) continue;
+      const folder = path.join(item.platform, item.kind);
+      const outFolder = path.join(OUT_DIR, folder);
+      await fs.mkdir(outFolder, { recursive:true });
+      try {
+        let found = await findOfficialBrandSvg(item.name);
+        let logo = found ? await svgStringToSilver(found.svg) : null;
+        let logoSource = found?.source || null;
+        let logoId = found?.logoId || null;
+        if (!logo) {
+          const webLogo = await findBestWebLogo(item.name);
+          if (webLogo) {
+            logo = webLogo.logo;
+            logoSource = webLogo.source;
+            logoId = webLogo.imageUrl;
+          }
         }
-      }
-      if (!logo) {
+        if (!logo) {
+          failed++;
+          console.warn('  ✖ [' + group + '] ' + item.name + ': no clean logo');
+          continue;
+        }
+        const fileName = uniqueFileName(folder, item.name);
+        const outPath = path.join(outFolder, fileName + '.' + FORMAT);
+        const finalCanvas = renderGlassify(logo);
+        const output = FORMAT === 'png' ? finalCanvas.toBuffer('image/png') : finalCanvas.toBuffer('image/webp', QUALITY);
+        await fs.writeFile(outPath, output);
+        manifest.push({
+          platform:item.platform, kind:item.kind, name:item.name, id:item.id,
+          source:item.source, logoSource, logoId, storeUrl:item.storeUrl,
+          iconUrl:item.imageUrl, file:folder + '/' + fileName + '.' + FORMAT
+        });
+        counts[group]++;
+        done++;
+        console.log('  ✓ [' + group + '] ' + counts[group] + '/' + targets[group] + ' — ' + item.name);
+      } catch (error) {
         failed++;
-        console.warn('  ✖ [' + group + '] ' + item.name + ': no clean official logo found');
-        continue;
+        console.warn('  ✖ [' + group + '] ' + item.name + ': ' + error.message);
       }
-
-      const fileName = uniqueFileName(folder, item.name);
-      const outPath = path.join(outFolder, fileName + '.' + FORMAT);
-      const finalCanvas = renderGlassify(logo);
-      const output = FORMAT === 'png' ? finalCanvas.toBuffer('image/png') : finalCanvas.toBuffer('image/webp', QUALITY);
-      await fs.writeFile(outPath, output);
-      manifest.push({
-        platform:item.platform, kind:item.kind, name:item.name, id:item.id,
-        source:item.source, logoSource, logoId,
-        storeUrl:item.storeUrl, iconUrl:item.imageUrl,
-        file:folder + '/' + fileName + '.' + FORMAT
-      });
-      seenNames.add(nameKey);
-      counts[group]++;
-      done++;
-      console.log('  ✓ [' + group + '] ' + counts[group] + '/' + targets[group] + ' — ' + item.name);
-    } catch (error) {
-      failed++;
-      console.warn('  ✖ [' + group + '] ' + item.name + ': ' + error.message);
     }
-    await sleep(100);
-    if (Object.entries(targets).every(([key,target]) => counts[key] >= target)) break;
   }
 
-  console.log('Icons rendered: ' + done + ' (failed: ' + failed + ', no verified logo: ' + noLogo + ')');
-  for (const [key,target] of Object.entries(targets)) {
-    console.log('GROUP CHECK ' + key + ': ' + counts[key] + '/' + target);
-  }
+  // Eight concurrent logo pipelines; image providers have strict per-request timeouts.
+  await Promise.all(Array.from({length:8}, () => worker()));
+  console.log('Icons rendered: ' + done + ' (failed: ' + failed + ')');
+  for (const [key,target] of Object.entries(targets)) console.log('GROUP CHECK ' + key + ': ' + counts[key] + '/' + target);
   return done;
 }
-
 // ==================== PREVIEW ====================
 async function makePreview(manifestSubset, outFile) {
   if (!manifestSubset.length) return;
