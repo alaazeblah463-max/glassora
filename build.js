@@ -740,10 +740,20 @@ async function findOfficialBrandSvg(name) {
 
 async function searchGoogleLogoImages(name) {
   const apiKey = process.env.SERPAPI_KEY;
-  if (!apiKey) return [];
+  if (!apiKey) {
+    console.warn('  ⚠ SERPAPI_KEY missing: web logo search disabled');
+    return [];
+  }
+  const aliases = BRAND_ALIASES[ String(name || '').toLowerCase() ] || [];
+  const subject = [name, ...aliases].filter(Boolean).join(' ');
+  // Search for logo artwork, not app-store screenshots or full app icons.
+  // Two-tone red/black, white/black, and transparent variants are deliberate targets.
   const queries = [
-    '"' + name + '" official logo transparent png',
-    'site:pinterest.com "' + name + '" logo transparent'
+    '"' + subject + '" official logo black background',
+    '"' + subject + '" red logo on black background',
+    '"' + subject + '" official logo white background png',
+    '"' + subject + '" isolated logo transparent png',
+    'site:pinterest.com "' + subject + '" logo black background'
   ];
   const candidates = [];
   for (const q of queries) {
@@ -753,25 +763,25 @@ async function searchGoogleLogoImages(name) {
         engine: 'google_images', q, api_key: apiKey, ijn: '0'
       }).toString();
       const response = await fetch(url, { signal: AbortSignal.timeout(25000) });
-      if (!response.ok) continue;
+      if (!response.ok) {
+        console.warn('  Google Images HTTP ' + response.status + ' for ' + q);
+        continue;
+      }
       const data = await response.json();
       for (const row of data.images_results || []) {
         const imageUrl = row.original || row.thumbnail;
         if (!imageUrl || !/^https?:\/\//i.test(imageUrl)) continue;
         candidates.push({
-          imageUrl,
-          title: row.title || '',
-          source: row.source || '',
-          link: row.link || '',
-          query: q
+          imageUrl, title: row.title || '', source: row.source || '',
+          link: row.link || '', query: q
         });
       }
-      if (candidates.length >= 12) break;
+      await sleep(180);
     } catch (error) {
       console.warn('  image search failed: ' + error.message);
     }
   }
-  return [...new Map(candidates.map(x => [x.imageUrl, x])).values()].slice(0, 12);
+  return [...new Map(candidates.map(x => [x.imageUrl, x])).values()].slice(0, 60);
 }
 
 async function scoreLogoCandidate(candidate) {
@@ -779,66 +789,96 @@ async function scoreLogoCandidate(candidate) {
     const response = await fetch(candidate.imageUrl, { signal: AbortSignal.timeout(18000) });
     if (!response.ok) return null;
     const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length > 8 * 1024 * 1024) return null;
+    if (bytes.length > 10 * 1024 * 1024) return null;
     const meta = await sharp(bytes, { failOn: 'none' }).metadata();
-    if (!meta.width || !meta.height || meta.width < 96 || meta.height < 96) return null;
+    if (!meta.width || !meta.height || meta.width < 180 || meta.height < 100) return null;
     const ratio = meta.width / meta.height;
-    if (ratio < 0.45 || ratio > 2.2) return null;
+    if (ratio < 0.42 || ratio > 2.8) return null;
     const { data, info } = await sharp(bytes, { failOn: 'none' })
-      .resize(96, 96, { fit: 'contain', background: { r: 255, g: 255, b: 255, alpha: 0 } })
+      .flatten({ background: '#777777' })
+      .resize(112, 112, { fit: 'contain', background: '#777777' })
       .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    const w = info.width, h = info.height;
-    let transparent = 0, edgeSamples = 0, edgeMean = [0,0,0], edgeVar = 0;
-    const edge = [];
-    for (let y=0; y<h; y++) for (let x=0; x<w; x++) {
-      const i=(y*w+x)*4;
-      if (data[i+3] < 245) transparent++;
-      if (x<5 || y<5 || x>=w-5 || y>=h-5) {
-        edge.push([data[i],data[i+1],data[i+2],data[i+3]]);
-        edgeSamples++;
-      }
+    const w=info.width,h=info.height;
+    const border=[], colors=new Map();
+    let transparent=0, total=0, saturation=0;
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
+      const i=(y*w+x)*4, r=data[i],g=data[i+1],b=data[i+2];
+      total++;
+      if(data[i+3]<245) transparent++;
+      const max=Math.max(r,g,b), min=Math.min(r,g,b);
+      saturation += max ? (max-min)/max : 0;
+      const key=[r>>5,g>>5,b>>5].join(',');
+      colors.set(key,(colors.get(key)||0)+1);
+      if(x<6||y<6||x>=w-6||y>=h-6) border.push([r,g,b]);
     }
-    for (const p of edge) for(let k=0;k<3;k++) edgeMean[k]+=p[k]/edgeSamples;
-    for (const p of edge) for(let k=0;k<3;k++) edgeVar+=(p[k]-edgeMean[k])**2;
-    edgeVar /= Math.max(1, edgeSamples*3);
-    const alphaScore = transparent / (w*h);
-    const cleanEdgeScore = 1 / (1 + edgeVar / 1800);
-    const title = (candidate.title + ' ' + candidate.source).toLowerCase();
-    const wording = (/logo|brand|icon|symbol/.test(title) ? 0.12 : 0) +
-      (/wallpaper|mockup|banner|poster|shirt|phone case/.test(title) ? -0.25 : 0);
-    const score = alphaScore * 0.72 + cleanEdgeScore * 0.22 + wording;
-    return { ...candidate, bytes, score, hasAlpha: Boolean(meta.hasAlpha), width:meta.width,height:meta.height };
+    const bins=new Map();
+    for(const [r,g,b] of border) {
+      const k=[r>>5,g>>5,b>>5].join(',');
+      bins.set(k,(bins.get(k)||0)+1);
+    }
+    const dominant=[...bins.values()].sort((a,b)=>b-a)[0]||0;
+    const borderUniform=dominant/Math.max(1,border.length);
+    const sortedColors=[...colors.values()].sort((a,b)=>b-a);
+    const dominantShare=(sortedColors[0]||0)/total;
+    const secondShare=(sortedColors[1]||0)/total;
+    const alphaShare=transparent/total;
+    const avgSat=saturation/total;
+    const title=(candidate.title+' '+candidate.source).toLowerCase();
+    const badWords=/wallpaper|mockup|banner|poster|shirt|phone case|gameplay|screenshot|collage|fan art/.test(title);
+    const goodWords=/official|logo|brand|emblem|wordmark|symbol/.test(title);
+    // Favor a flat, contrasting background and a simple 1–3-color mark.
+    const simplePalette=Math.min(1,(dominantShare+secondShare)*1.7);
+    const score =
+      borderUniform*0.38 +
+      (1-Math.min(1,Math.abs(dominantShare-0.62)))*0.12 +
+      simplePalette*0.18 +
+      Math.min(1,avgSat*1.8)*0.12 +
+      Math.min(1,alphaShare*2)*0.12 +
+      (goodWords?0.10:0) -
+      (badWords?0.45:0);
+    return { ...candidate, bytes, score, hasAlpha:Boolean(meta.hasAlpha),
+      width:meta.width,height:meta.height,borderUniform,alphaShare,avgSat };
   } catch { return null; }
 }
 
 async function removeFlatBackgroundToSilver(bytes) {
   try {
     const { data, info } = await sharp(bytes, { failOn: 'none' })
-      .resize(320, 320, { fit: 'contain', background: { r: 255, g: 255, b: 255, alpha: 0 } })
+      .resize(360, 360, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
       .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     const w=info.width,h=info.height,count=w*h;
-    const visited=new Uint8Array(count), queue=new Int32Array(count);
+    const visited=new Uint8Array(count),queue=new Int32Array(count);
     let head=0,tail=0;
     const idx=(x,y)=>y*w+x;
-    const push=i=>{if(i>=0&&i<count&&!visited[i]){visited[i]=1;queue[tail++]=i;}};
-    // Transparent pixels and near-uniform border pixels are background seeds.
     const border=[];
     for(let x=0;x<w;x++){border.push(idx(x,0),idx(x,h-1));}
     for(let y=0;y<h;y++){border.push(idx(0,y),idx(w-1,y));}
-    let br=0,bg=0,bb=0,n=0;
-    for(const i of border){const p=i*4;if(data[p+3]>12){br+=data[p];bg+=data[p+1];bb+=data[p+2];n++;}}
-    if(!n) return null;
-    br/=n;bg/=n;bb/=n;
-    const threshold=metaDistance=>metaDistance<58*58;
-    for(const i of border){
+    const bins=new Map();
+    for(const i of border) {
       const p=i*4;
-      if(data[p+3]<16 || threshold((data[p]-br)**2+(data[p+1]-bg)**2+(data[p+2]-bb)**2)) push(i);
+      if(data[p+3]<16) continue;
+      const key=[data[p]>>4,data[p+1]>>4,data[p+2]>>4].join(',');
+      bins.set(key,(bins.get(key)||0)+1);
+    }
+    const dominant=[...bins.entries()].sort((a,b)=>b[1]-a[1])[0];
+    if(!dominant) return null;
+    const [br,bg,bb]=dominant[0].split(',').map(v=>Number(v)*16+8);
+    const uniform=dominant[1]/Math.max(1,border.length);
+    if(uniform<0.48) return null; // Busy/gradient backgrounds are rejected, not guessed.
+    const push=i=>{if(i>=0&&i<count&&!visited[i]){visited[i]=1;queue[tail++]=i;}};
+    for(const i of border) {
+      const p=i*4;
+      if(data[p+3]<16) push(i);
+      else {
+        const d=(data[p]-br)**2+(data[p+1]-bg)**2+(data[p+2]-bb)**2;
+        if(d<72*72) push(i);
+      }
     }
     const similar=(a,b)=>{
       const p=a*4,q=b*4;
       if(data[q+3]<16)return true;
       const d=(data[p]-data[q])**2+(data[p+1]-data[q+1])**2+(data[p+2]-data[q+2])**2;
-      return d<52*52;
+      return d<64*64;
     };
     while(head<tail){
       const i=queue[head++],x=i%w,y=(i/w)|0;
@@ -848,7 +888,7 @@ async function removeFlatBackgroundToSilver(bytes) {
       if(y+1<h&&!visited[i+w]&&similar(i,i+w))push(i+w);
     }
     const kept=count-tail;
-    if(kept<count*0.035 || kept>count*0.94) return null;
+    if(kept<count*0.025||kept>count*0.82)return null;
     const rgba=Buffer.alloc(count*4);
     for(let i=0;i<count;i++){
       const p=i*4;
@@ -867,16 +907,18 @@ async function findBestWebLogo(name) {
   const candidates=await searchGoogleLogoImages(name);
   const scored=(await Promise.all(candidates.map(scoreLogoCandidate))).filter(Boolean)
     .sort((a,b)=>b.score-a.score);
-  for(const candidate of scored.slice(0,6)){
+  console.log('  🧪 ' + name + ': ' + candidates.length + ' candidates, ' + scored.length + ' usable');
+  for(const candidate of scored.slice(0,15)){
     const logo=await removeFlatBackgroundToSilver(candidate.bytes);
-    if(logo) return {
-      logo, source: candidate.source || 'Google Images',
-      imageUrl:candidate.imageUrl, title:candidate.title, score:candidate.score
-    };
+    if(logo) {
+      console.log('  🏆 selected "' + candidate.title + '" from ' + candidate.source +
+        ' score=' + candidate.score.toFixed(3) + ' bg=' + candidate.borderUniform.toFixed(2));
+      return { logo, source:candidate.source||'Google Images',
+        imageUrl:candidate.imageUrl,title:candidate.title,score:candidate.score };
+    }
   }
   return null;
 }
-
 async function storeArtworkToSilver(imageUrl) {
   if (!imageUrl) return null;
   try {
@@ -947,11 +989,8 @@ async function processStoreCatalog(manifest, records) {
           console.log('  🔎 selected image-search logo for ' + item.name + ' score=' + webLogo.score.toFixed(3));
         }
       }
-      if (!logo) {
-        logo = await storeArtworkToSilver(item.imageUrl);
-        logoSource = 'store-artwork-last-resort';
-        logoId = item.id;
-      }
+      // Do not turn a colorful store tile into a fake logo.
+      // If no clean logo candidate can be isolated, skip it for review.
       if (!logo) {
         failed++;
         console.warn('  ✖ [' + item.platform + '/' + item.kind + '] ' + item.name + ': neither official logo nor usable store artwork');
@@ -969,7 +1008,7 @@ async function processStoreCatalog(manifest, records) {
         file: folder + '/' + fileName + '.' + FORMAT
       });
       done++;
-      console.log('  ✓ [' + item.platform + '/' + item.kind + '] ' + done + ' — ' + item.name + ' ← ' + found.logoId);
+      console.log('  ✓ [' + item.platform + '/' + item.kind + '] ' + done + ' — ' + item.name + ' ← ' + (logoId || webLogo?.imageUrl || 'verified-logo'));
     } catch (error) {
       failed++;
       console.warn('  ✖ [' + item.platform + '/' + item.kind + '] ' + item.name + ': ' + error.message);
