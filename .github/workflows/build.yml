@@ -20,6 +20,7 @@ jobs:
         run: npm install
       - name: Build 50 apps + 50 games for each platform
         env:
+          SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
           OUT_SIZE: '1024'
           FORMAT: 'png'
           QUALITY: '90'
