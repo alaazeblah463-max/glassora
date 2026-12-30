@@ -86,6 +86,11 @@ def main():
                 "successful": sum(x["status"] == "ok" for x in results),
                 "failed": sum(x["status"] != "ok" for x in results), "items": results}
     (ROOT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    if manifest["successful"] == 0:
+        raise SystemExit(
+            "No SVG files were generated. Check the per-app errors in manifest.json; "
+            "refusing to upload an empty ZIP."
+        )
     archive_path = Path(f"glassora-svg-batch-{BATCH:03d}.zip")
     with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         for file in sorted(SVG.glob("*.svg")):
