@@ -15,6 +15,33 @@ const GAME_TERMS = [
   'multiplayer games','shooting games','board games','card games','platform games'
 ];
 
+function catalogNameKey(value) {
+  let key = String(value || '').toLowerCase().normalize('NFKD')
+    .replace(/[\\u0300-\\u036f]/g, '').replace(/®|™|©/g, '')
+    .replace(/[^a-z0-9]+/g, '');
+  const aliases = {
+    telegrammessenger:'telegram',
+    discordtalkplayhangout:'discord',
+    tiktokvideoss hoplive:'tiktok',
+    spotify musicandpodcasts:'spotify',
+    twitter:'x'
+  };
+  return aliases[key] || key;
+}
+
+function uniqueByName(items, limit = 50) {
+  const seen = new Set();
+  const out = [];
+  for (const item of items) {
+    const key = catalogNameKey(item.name);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 function uniqueById(items, idOf, limit = 50) {
   const seen = new Set();
   const out = [];
@@ -49,10 +76,10 @@ async function collectGooglePlay(kind, limit) {
     } catch (error) {
       console.warn(`[google-play] ${kind} search "${term}" failed: ${error.message}`);
     }
-    if (uniqueById(gathered, x => x.id, limit).length >= limit) break;
+    if (uniqueByName(gathered, limit).length >= limit) break;
     await sleep(180);
   }
-  return uniqueById(gathered, x => x.id, limit);
+  return uniqueByName(uniqueById(gathered, x => x.id, gathered.length), limit);
 }
 
 async function collectApple(kind, limit) {
@@ -100,8 +127,8 @@ export async function collectStoreCatalog() {
     let rows = [];
     try {
       rows = platform === 'android'
-        ? await collectGooglePlay(kind, 50)
-        : await collectApple(kind, 50);
+        ? await collectGooglePlay(kind, 240)
+        : await collectApple(kind, 240);
     } catch (error) {
       console.error(`[catalog] ${platform}/${kind}: ${error.message}`);
     }
