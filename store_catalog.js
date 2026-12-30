@@ -121,19 +121,18 @@ export async function collectStoreCatalog() {
     ['android', 'apps'], ['android', 'games'],
     ['ios', 'apps'], ['ios', 'games']
   ];
-  const result = [];
-  for (const [platform, kind] of jobs) {
-    console.log(`\n📥 Collecting ${platform} ${kind}...`);
-    let rows = [];
+  const batches = await Promise.all(jobs.map(async ([platform, kind]) => {
+    console.log(`\\n📥 Collecting ${platform} ${kind}...`);
     try {
-      rows = platform === 'android'
+      const rows = platform === 'android'
         ? await collectGooglePlay(kind, 240)
         : await collectApple(kind, 240);
+      console.log(`[catalog] ${platform}/${kind}: ${rows.length} candidates`);
+      return rows;
     } catch (error) {
       console.error(`[catalog] ${platform}/${kind}: ${error.message}`);
+      return [];
     }
-    console.log(`[catalog] ${platform}/${kind}: ${rows.length}/50`);
-    result.push(...rows);
-  }
-  return result;
+  }));
+  return batches.flat();
 }
