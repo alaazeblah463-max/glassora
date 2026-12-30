@@ -31,12 +31,33 @@ def process(app):
             raise ValueError("Icon download too small")
         image = engine.render_glassora(response.content, size=SIZE)
         image.save(raster_path, "PNG", optimize=True)
-        vtracer.convert_image_to_svg_py(
-            str(raster_path), str(svg_path),
-            colormode="color", hierarchical="stacked", mode="spline",
-            filter_speckle=4, color_precision=6, layer_difference=16,
-            corner_threshold=60, length_threshold=4.0, max_iterations=10
-        )
+        # Support both the legacy VTracer binding and the current PyPI API.
+        if hasattr(vtracer, "convert_image_to_svg_py"):
+            vtracer.convert_image_to_svg_py(
+                str(raster_path), str(svg_path),
+                colormode="color", hierarchical="stacked", mode="spline",
+                filter_speckle=4, color_precision=6, layer_difference=16,
+                corner_threshold=60, length_threshold=4.0, max_iterations=10,
+                splice_threshold=45, path_precision=3
+            )
+        elif hasattr(vtracer, "Config"):
+            config = vtracer.Config(
+                mode="spline", hierarchical="stacked",
+                filter_speckle=4, color_precision=6,
+                layer_difference=16, corner_threshold=60,
+                length_threshold=4.0, max_iterations=10,
+                splice_threshold=45, path_precision=3
+            )
+            config.convert_file(str(raster_path), str(svg_path))
+        elif hasattr(vtracer, "convert_file"):
+            vtracer.convert_file(str(raster_path), str(svg_path))
+        else:
+            raise RuntimeError(
+                "Unsupported VTracer API. Module path: "
+                + str(getattr(vtracer, "__file__", "unknown"))
+                + "; available names: "
+                + ", ".join(name for name in dir(vtracer) if not name.startswith("_"))
+            )
         if not svg_path.exists() or svg_path.stat().st_size < 200:
             raise ValueError("SVG missing or invalid")
         return {"id": app_id, "name": app.get("name", ""), "status": "ok", "svg": str(svg_path)}
