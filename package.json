@@ -6,6 +6,7 @@
     "@napi-rs/canvas": "^0.1.65",
     "archiver": "^7.0.1",
     "sharp": "^0.33.5",
-    "simple-icons": "^13.0.0"
+    "simple-icons": "^13.0.0",
+    "google-play-scraper": "^10.1.2"
   }
 }
