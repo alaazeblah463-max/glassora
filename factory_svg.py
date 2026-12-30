@@ -91,10 +91,37 @@ def main():
             "No SVG files were generated. Check the per-app errors in manifest.json; "
             "refusing to upload an empty ZIP."
         )
+    # Build a 10-column visual contact sheet from the generated raster previews.
+    from PIL import ImageDraw, ImageFont
+    preview_dir = ROOT / "preview"
+    preview_dir.mkdir(parents=True, exist_ok=True)
+    successful = [item for item in results if item["status"] == "ok"]
+    cols, tile_w, tile_h = 10, 140, 160
+    rows = (len(successful) + cols - 1) // cols
+    sheet = Image.new("RGB", (cols * tile_w, max(1, rows) * tile_h), (20, 22, 24))
+    draw_font = ImageFont.load_default()
+    for index, item in enumerate(successful):
+        image_path = RASTER / (safe_id(item["id"]) + ".png")
+        if not image_path.exists():
+            continue
+        with Image.open(image_path) as source:
+            icon = source.convert("RGBA")
+            icon.thumbnail((112, 112), Image.Resampling.LANCZOS)
+        tile = Image.new("RGBA", (tile_w, tile_h), (38, 40, 43, 255))
+        tile.alpha_composite(icon, ((tile_w - icon.width) // 2, 5 + (112 - icon.height) // 2))
+        label = str(item.get("name", item["id"]))[:19]
+        ImageDraw.Draw(tile).text((5, 124), label, font=draw_font, fill=(235, 235, 235, 255))
+        sheet.paste(tile.convert("RGB"), ((index % cols) * tile_w, (index // cols) * tile_h))
+    contact_sheet = preview_dir / "contact-sheet.png"
+    sheet.save(contact_sheet, "PNG", optimize=True)
+
     archive_path = Path(f"glassora-svg-batch-{BATCH:03d}.zip")
     with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         for file in sorted(SVG.glob("*.svg")):
             archive.write(file, f"svg/{file.name}")
+        for file in sorted(RASTER.glob("*.png")):
+            archive.write(file, f"preview/png/{file.name}")
+        archive.write(contact_sheet, "preview/contact-sheet.png")
         archive.write(ROOT / "manifest.json", "manifest.json")
     print(f"Finished: {manifest['successful']} SVG, {manifest['failed']} failed")
     print(f"Archive: {archive_path}")
