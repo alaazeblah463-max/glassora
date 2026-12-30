@@ -1,4 +1,4 @@
-name: Build Glassora v14 (100 system + 200 games)
+name: Build GLASSORA store icons (Android + iOS)
 
 on:
   push:
@@ -8,43 +8,30 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 120
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-
       - name: Install dependencies
         run: npm install
-
-      - name: Build 100 system + 200 games
+      - name: Build 50 apps + 50 games for each platform
         env:
-          SYS_TARGET: '100'
-          GAME_TARGET: '200'
           OUT_SIZE: '1024'
           FORMAT: 'png'
           QUALITY: '90'
         run: node build.js
-
-      - name: Upload ZIP
+      - name: Upload GLASSORA results
         uses: actions/upload-artifact@v4
         with:
-          name: glassora-300-icons
+          name: glassora-200-store-icons
           path: |
-            glassora_300.zip
-            preview_system.jpg
-            preview_games.jpg
+            glassora_200_store_icons.zip
+            preview_android.jpg
+            preview_ios.jpg
             manifest.json
+          if-no-files-found: error
           retention-days: 30
-
-      - name: Commit previews
-        run: |
-          git config user.name github-actions
-          git config user.email github-actions@github.com
-          git add preview_system.jpg preview_games.jpg manifest.json || true
-          git commit -m "Update previews v14" || true
-          git push || true
