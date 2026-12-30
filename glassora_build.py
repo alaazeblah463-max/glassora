@@ -48,103 +48,81 @@ def vgrad(size, stops):
     return Image.fromarray(arr, mode='RGBA')
 
 def build_glass(size):
-    # Dark, translucent smoked-glass tile. Pixels outside the squircle stay transparent.
-    canvas = Image.new('RGBA', (size, size), (18, 19, 22, 0))
-    body = Image.new('RGBA', (size, size), (26, 27, 31, 0))
-    body.putalpha(Image.new('L', (size, size), 92))
-    mask = squircle_mask(size)
-    body.putalpha(ImageChops.multiply(body.getchannel('A'), mask))
-    canvas = Image.alpha_composite(canvas, body)
-
-    # Subtle top reflection and inner glass edge; no horizontal split or opaque panel.
-    shine = Image.new('RGBA', (size, size), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shine)
-    sd.rounded_rectangle([3, 3, size-4, size-4], radius=int(size*.225),
-                         outline=(235, 239, 246, 105), width=max(2, size//90))
-    sd.arc([size*.10, size*.08, size*.90, size*.88], 195, 345,
-           fill=(255, 255, 255, 34), width=max(2, size//65))
-    shine.putalpha(ImageChops.multiply(shine.getchannel('A'), mask))
-    canvas = Image.alpha_composite(canvas, shine)
-    inner = Image.new('RGBA', (size, size), (0, 0, 0, 0))
-    ImageDraw.Draw(inner).rounded_rectangle(
-        [size*.035, size*.035, size*.965, size*.965],
-        radius=int(size*.205), outline=(255,255,255,24), width=max(1,size//150))
-    inner.putalpha(ImageChops.multiply(inner.getchannel('A'), mask))
-    canvas = Image.alpha_composite(canvas, inner)
-    return canvas, mask
-
+    body = vgrad(size, [(0.00,(235,233,244,56)),(0.25,(205,202,216,36)),
+                        (0.55,(175,172,188,23)),(0.82,(155,152,168,28)),
+                        (1.00,(225,223,236,46))])
+    mist = vgrad(size, [(0.00,(255,255,255,41)),(0.36,(255,255,255,10)),(1.00,(255,255,255,0))])
+    ma = np.array(mist); ma[int(size*0.40):, :, 3] = 0
+    mist = Image.fromarray(ma, mode='RGBA')
+    shade = vgrad(size, [(0.00,(20,16,28,0)),(0.85,(20,16,28,8)),(1.00,(255,255,255,36))])
+    sa = np.array(shade); sa[:int(size*0.50), :, 3] = 0
+    shade = Image.fromarray(sa, mode='RGBA')
+    canvas = Image.alpha_composite(body, mist)
+    canvas = Image.alpha_composite(canvas, shade)
+    n = Image.effect_noise((size, size), sigma=22).convert('L')
+    na = (np.array(n, dtype=np.float32) * 0.06).astype(np.uint8)
+    noise = np.zeros((size, size, 4), dtype=np.uint8)
+    noise[:, :, 0] = noise[:, :, 1] = noise[:, :, 2] = 255
+    noise[:, :, 3] = na
+    canvas = Image.alpha_composite(canvas, Image.fromarray(noise, mode='RGBA'))
+    r = int(size * 0.225)
+    lay = Image.new('RGBA', (size, size), (0,0,0,0))
+    ImageDraw.Draw(lay).rounded_rectangle([14,14,size-15,size-15],
+        radius=r-7, outline=(0,0,0,28), width=max(4, size//50))
+    canvas = Image.alpha_composite(canvas, lay)
+    lay = Image.new('RGBA', (size, size), (0,0,0,0))
+    ImageDraw.Draw(lay).rounded_rectangle([20,20,size-21,size-21],
+        radius=r-14, outline=(255,255,255,50), width=max(2, size//90))
+    canvas = Image.alpha_composite(canvas, lay)
+    lay = Image.new('RGBA', (size, size), (0,0,0,0))
+    ImageDraw.Draw(lay).rounded_rectangle([2,2,size-3,size-3],
+        radius=r-2, outline=(255,255,255,110), width=max(2, size//80))
+    canvas = Image.alpha_composite(canvas, lay)
+    m = squircle_mask(size)
+    canvas.putalpha(ImageChops.multiply(canvas.getchannel('A'), m))
+    return canvas, m
 
 def extract_glyph(icon_img, target):
-    # Preserve the actual app mark: remove a mostly uniform edge/background,
-    # then render the remaining logo as a clean silver-white glyph.
     img = icon_img.convert('RGBA')
     side = min(img.size)
     img = img.crop(((img.width-side)//2, (img.height-side)//2,
-                    (img.width-side)//2+side, (img.height-side)//2+side))
-    img = img.resize((192, 192), LANCZOS)
-    arr = np.asarray(img, dtype=np.uint8)
-    rgb = arr[:, :, :3].astype(np.int16)
-    alpha = arr[:, :, 3].astype(np.uint8)
-
-    if np.any(alpha < 250):
-        foreground = alpha.astype(np.float32) / 255.0
+                    (img.width-side)//2+side, (img.height-side)//2+side)).resize((512,512), LANCZOS)
+    arr = np.array(img, dtype=np.float32)
+    corners = np.concatenate([arr[:15,:15].reshape(-1,4), arr[:15,-15:].reshape(-1,4),
+                              arr[-15:,:15].reshape(-1,4), arr[-15:,-15:].reshape(-1,4)])
+    bg = np.median(corners[:,:3], axis=0)
+    diff = np.sqrt(np.sum((arr[:,:,:3]-bg)**2, axis=2))
+    mask = diff > 45
+    m_img = Image.fromarray((mask.astype(np.uint8)*255), mode='L')
+    m_img = m_img.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
+    mask = np.array(m_img) > 128
+    ratio = mask.sum() / mask.size
+    out = np.zeros((512, 512, 4), dtype=np.uint8)
+    if ratio < 0.03 or ratio > 0.70:
+        gray = np.array(img.convert('L'), dtype=np.uint8)
+        out[:,:,0] = 240; out[:,:,1] = 240; out[:,:,2] = 245
+        out[:,:,3] = gray
     else:
-        # Estimate the icon background from its outer border.
-        border = np.concatenate((rgb[0,:,:], rgb[-1,:,:], rgb[:,0,:], rgb[:,-1,:]), axis=0)
-        bg = np.median(border, axis=0)
-        distance = np.sqrt(np.sum((rgb - bg) ** 2, axis=2))
-        foreground = np.clip((distance - 20.0) / 38.0, 0.0, 1.0)
-
-        # Keep a little more fine detail in the original mark.
-        foreground = np.asarray(
-            Image.fromarray((foreground * 255).astype(np.uint8), 'L')
-                 .filter(ImageFilter.MedianFilter(3)).filter(ImageFilter.GaussianBlur(0.35)),
-            dtype=np.float32) / 255.0
-
-    # Avoid accidentally turning a full-bleed background into the logo.
-    if float((foreground > .35).mean()) > .78 or float((foreground > .35).mean()) < .012:
-        gray = np.asarray(img.convert('L'), dtype=np.float32) / 255.0
-        foreground = np.clip((gray - .10) / .72, 0.0, 1.0)
-
-    # Silver-white logo with subtle tonal depth, retaining the extracted silhouette.
-    h, w = foreground.shape
-    yy = np.linspace(0, 1, h, dtype=np.float32)[:, None]
-    tone = 0.98 - 0.12 * yy
-    out = np.zeros((h, w, 4), dtype=np.uint8)
-    out[:, :, 0] = np.clip(248 * tone, 0, 255).astype(np.uint8)
-    out[:, :, 1] = np.clip(249 * tone, 0, 255).astype(np.uint8)
-    out[:, :, 2] = np.clip(255 * tone, 0, 255).astype(np.uint8)
-    out[:, :, 3] = np.clip(foreground * 255, 0, 255).astype(np.uint8)
-    glyph = Image.fromarray(out, 'RGBA')
-    bbox = glyph.getbbox()
-    if bbox:
-        glyph = glyph.crop(bbox)
-    # Fit mark inside a generous clear margin, keeping its original proportions.
-    box = max(1, int(target * .76))
-    glyph.thumbnail((box, box), LANCZOS)
-    result = Image.new('RGBA', (target, target), (0,0,0,0))
-    result.alpha_composite(glyph, ((target-glyph.width)//2, (target-glyph.height)//2))
-    return result
-
+        for y in range(512):
+            t = y / 511.0
+            r = int(255 - t*40); g = int(255 - t*40); b = int(255 - t*35)
+            out[y, mask[y]] = [r, g, b, 255]
+    return Image.fromarray(out, mode='RGBA').resize((target, target), LANCZOS)
 
 def render_glassora(icon_bytes, size=256):
     icon = Image.open(BytesIO(icon_bytes))
     glass, mask = build_glass(size)
-    gsize = int(size * .72)
+    gsize = int(size * 0.54)
     glyph = extract_glyph(icon, gsize)
     gx, gy = (size - gsize)//2, (size - gsize)//2
-
-    # Soft contact shadow gives the logo slight depth without a hard badge.
     shadow = Image.new('RGBA', (size, size), (0,0,0,0))
-    sh = Image.new('RGBA', glyph.size, (0,0,0,115))
-    sh.putalpha(glyph.getchannel('A').point(lambda value: int(value * 0.45)))
-    shadow.alpha_composite(sh, (gx, gy))
-    shadow = shadow.filter(ImageFilter.GaussianBlur(max(1, size//90)))
+    sh = Image.new('RGBA', (gsize, gsize), (0,0,0,95))
+    shadow.paste(sh, (gx, gy+3), glyph.getchannel('A'))
+    shadow = shadow.filter(ImageFilter.GaussianBlur(4))
     result = Image.alpha_composite(glass, shadow)
-
-    logo_layer = Image.new('RGBA', (size, size), (0,0,0,0))
-    logo_layer.alpha_composite(glyph, (gx, gy))
-    result = Image.alpha_composite(result, logo_layer)
+    gl = Image.new('RGBA', (size, size), (0,0,0,0))
+    gl.paste(glyph, (gx, gy), glyph)
+    result = Image.alpha_composite(result, gl)
     result.putalpha(ImageChops.multiply(result.getchannel('A'), mask))
     return result
 
