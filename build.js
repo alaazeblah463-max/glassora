@@ -974,12 +974,38 @@ async function storeArtworkToSilver(imageUrl) {
   }
 }
 
+function storeNameKey(value) {
+  let key = String(value || '').toLowerCase().normalize('NFKD')
+    .replace(/[\\u0300-\\u036f]/g, '').replace(/®|™|©/g, '')
+    .replace(/[^a-z0-9]+/g, '');
+  const aliases = {
+    telegrammessenger:'telegram',
+    discordtalkplayhangout:'discord',
+    twitter:'x',
+    spotify:'spotify',
+    tiktokvideosshoplive:'tiktok'
+  };
+  return aliases[key] || key;
+}
+
 async function processStoreCatalog(manifest, records) {
   let done = 0, failed = 0, noLogo = 0;
+  const targets = { 'android/apps':50, 'android/games':50, 'ios/apps':50, 'ios/games':50 };
+  const counts = Object.fromEntries(Object.keys(targets).map(key => [key, 0]));
+  const seenNames = new Set();
+
   for (const item of records) {
+    const group = item.platform + '/' + item.kind;
+    if (!(group in targets) || counts[group] >= targets[group]) continue;
+    const nameKey = storeNameKey(item.name);
+    if (!nameKey || seenNames.has(nameKey)) {
+      console.log('  ↪ duplicate app skipped: ' + item.name);
+      continue;
+    }
+
     const folder = path.join(item.platform, item.kind);
     const outFolder = path.join(OUT_DIR, folder);
-    await fs.mkdir(outFolder, { recursive: true });
+    await fs.mkdir(outFolder, { recursive:true });
     try {
       const found = await findOfficialBrandSvg(item.name);
       let logo = found ? await svgStringToSilver(found.svg) : null;
@@ -995,41 +1021,38 @@ async function processStoreCatalog(manifest, records) {
           console.log('  🔎 selected image-search logo for ' + item.name + ' score=' + webLogo.score.toFixed(3));
         }
       }
-      // Do not turn a colorful store tile into a fake logo.
-      // If no clean logo candidate can be isolated, skip it for review.
       if (!logo) {
         failed++;
-        console.warn('  ✖ [' + item.platform + '/' + item.kind + '] ' + item.name + ': neither official logo nor usable store artwork');
+        console.warn('  ✖ [' + group + '] ' + item.name + ': no clean official logo found');
         continue;
       }
+
       const fileName = uniqueFileName(folder, item.name);
       const outPath = path.join(outFolder, fileName + '.' + FORMAT);
       const finalCanvas = renderGlassify(logo);
       const output = FORMAT === 'png' ? finalCanvas.toBuffer('image/png') : finalCanvas.toBuffer('image/webp', QUALITY);
       await fs.writeFile(outPath, output);
       manifest.push({
-        platform: item.platform, kind: item.kind, name: item.name, id: item.id,
-        source: item.source, logoSource, logoId,
-        storeUrl: item.storeUrl, iconUrl: item.imageUrl,
-        file: folder + '/' + fileName + '.' + FORMAT
+        platform:item.platform, kind:item.kind, name:item.name, id:item.id,
+        source:item.source, logoSource, logoId,
+        storeUrl:item.storeUrl, iconUrl:item.imageUrl,
+        file:folder + '/' + fileName + '.' + FORMAT
       });
+      seenNames.add(nameKey);
+      counts[group]++;
       done++;
-      console.log('  ✓ [' + item.platform + '/' + item.kind + '] ' + done + ' — ' + item.name + ' ← ' + (logoId || webLogo?.imageUrl || 'verified-logo'));
+      console.log('  ✓ [' + group + '] ' + counts[group] + '/' + targets[group] + ' — ' + item.name);
     } catch (error) {
       failed++;
-      console.warn('  ✖ [' + item.platform + '/' + item.kind + '] ' + item.name + ': ' + error.message);
+      console.warn('  ✖ [' + group + '] ' + item.name + ': ' + error.message);
     }
     await sleep(100);
+    if (Object.entries(targets).every(([key,target]) => counts[key] >= target)) break;
   }
-  const targets = { 'android/apps': 50, 'android/games': 50, 'ios/apps': 50, 'ios/games': 50 };
-  const actual = {};
-  for (const item of manifest) {
-    const key = item.platform + '/' + item.kind;
-    actual[key] = (actual[key] || 0) + 1;
-  }
+
   console.log('Icons rendered: ' + done + ' (failed: ' + failed + ', no verified logo: ' + noLogo + ')');
-  for (const [key, target] of Object.entries(targets)) {
-    console.log('GROUP CHECK ' + key + ': ' + (actual[key] || 0) + '/' + target);
+  for (const [key,target] of Object.entries(targets)) {
+    console.log('GROUP CHECK ' + key + ': ' + counts[key] + '/' + target);
   }
   return done;
 }
