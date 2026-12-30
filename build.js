@@ -762,7 +762,7 @@ async function searchGoogleLogoImages(name) {
   // Google Images via SerpAPI; Pinterest is queried as a distinct source.
   const apiKey = process.env.SERPAPI_KEY;
   if (apiKey) {
-    for (const query of [q, 'site:pinterest.com "' + subject + '" logo png']) {
+    for (const query of [q + ' OR site:pinterest.com "' + subject + '" logo png']) {
       tasks.push((async () => {
         const url = new URL('https://serpapi.com/search.json');
         url.search = new URLSearchParams({ engine:'google_images', q:query, api_key:apiKey, ijn:'0', safe:'active' }).toString();
@@ -772,7 +772,7 @@ async function searchGoogleLogoImages(name) {
         return (data.images_results || []).map(row => ({
           imageUrl:row.original || row.thumbnail, title:row.title || '',
           source:row.source || 'Google Images', link:row.link || '', query,
-          provider: query.includes('pinterest.com') ? 'Pinterest via Google' : 'Google Images'
+          provider: /pinterest/i.test((row.source || '') + ' ' + (row.link || '')) ? 'Pinterest via Google' : 'Google Images'
         }));
       })());
     }
@@ -848,6 +848,8 @@ async function scoreLogoCandidate(candidate) {
     const secondShare=(sortedColors[1]||0)/total;
     const alphaShare=transparent/total;
     const avgSat=saturation/total;
+    const majorColors=sortedColors.filter(v=>v>total*0.015).length;
+    const twoToneFit=majorColors<=3?1:(majorColors<=5?0.55:0);
     const title=(candidate.title+' '+candidate.source).toLowerCase();
     const badWords=/wallpaper|mockup|banner|poster|shirt|phone case|gameplay|screenshot|collage|fan art/.test(title);
     const goodWords=/official|logo|brand|emblem|wordmark|symbol/.test(title);
@@ -856,8 +858,9 @@ async function scoreLogoCandidate(candidate) {
     const score =
       borderUniform*0.38 +
       (1-Math.min(1,Math.abs(dominantShare-0.62)))*0.12 +
-      simplePalette*0.18 +
-      Math.min(1,avgSat*1.8)*0.12 +
+      simplePalette*0.14 +
+      twoToneFit*0.12 +
+      Math.min(1,avgSat*1.8)*0.10 +
       Math.min(1,alphaShare*2)*0.12 +
       (goodWords?0.10:0) -
       (badWords?0.45:0);
@@ -1011,6 +1014,7 @@ async function processStoreCatalog(manifest, records) {
   const targets = { 'android/apps':50, 'android/games':50, 'ios/apps':50, 'ios/games':50 };
   const counts = Object.fromEntries(Object.keys(targets).map(key => [key, 0]));
   const reservedNames = new Set();
+  const inFlight = Object.fromEntries(Object.keys(targets).map(key => [key, 0]));
   const queue = [];
 
   // Reserve unique app names before parallel work to avoid cross-platform duplicates.
@@ -1030,11 +1034,12 @@ async function processStoreCatalog(manifest, records) {
       if (index >= queue.length) return;
       const item = queue[index];
       const group = item.platform + '/' + item.kind;
-      if (counts[group] >= targets[group]) continue;
+      if (counts[group] + inFlight[group] >= targets[group]) continue;
+      inFlight[group]++;
       const folder = path.join(item.platform, item.kind);
       const outFolder = path.join(OUT_DIR, folder);
-      await fs.mkdir(outFolder, { recursive:true });
       try {
+        await fs.mkdir(outFolder, { recursive:true });
         let found = await findOfficialBrandSvg(item.name);
         let logo = found ? await svgStringToSilver(found.svg) : null;
         let logoSource = found?.source || null;
@@ -1068,6 +1073,8 @@ async function processStoreCatalog(manifest, records) {
       } catch (error) {
         failed++;
         console.warn('  ✖ [' + group + '] ' + item.name + ': ' + error.message);
+      } finally {
+        inFlight[group]--;
       }
     }
   }
