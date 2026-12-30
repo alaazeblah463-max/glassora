@@ -793,7 +793,7 @@ async function scoreLogoCandidate(candidate) {
     const ratio = meta.width / meta.height;
     if (ratio < 0.42 || ratio > 2.8) return null;
     const { data, info } = await sharp(bytes, { failOn: 'none' })
-      .resize(112, 112, { fit: 'contain', background: { r: 119, g: 119, b: 119, alpha: 1 } })
+      .resize(112, 112, { fit: 'contain', background: { r: 119, g: 119, b: 119, alpha: 0 } })
       .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     const w=info.width,h=info.height;
     const border=[], colors=new Map();
