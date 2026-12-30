@@ -805,7 +805,7 @@ async function searchGoogleLogoImages(name) {
     if (result.status === 'fulfilled') candidates.push(...result.value);
     else console.warn('Image provider skipped: ' + result.reason?.message);
   }
-  const unique = [...new Map(candidates.filter(x => x.imageUrl && /^https?:\\/\\//i.test(x.imageUrl)).map(x => [x.imageUrl, x])).values()].slice(0, 36);
+  const unique = [...new Map(candidates.filter(x => x.imageUrl && (x.imageUrl.startsWith('http://') || x.imageUrl.startsWith('https://'))).map(x => [x.imageUrl, x])).values()].slice(0, 36);
   webSearchCache.set(cacheKey, unique);
   await saveWebSearchCache();
   return unique;
